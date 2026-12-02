@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-const TIMEOUT: &str = "Antigravity 한도 조회 시간 초과. CLI에서 로그인 상태를 확인하세요";
+const TIMEOUT: &str = "Timed out reading Antigravity limits. Check the CLI login";
 
 #[derive(Default)]
 struct State {
@@ -203,7 +203,7 @@ fn a_failed_collection_or_an_empty_search_keeps_the_agent_detected() {
     let p = agy(&svc, &s, t1);
     assert_eq!(p.exe_path, None);
     assert!(!p.detected);
-    assert_eq!(p.api_error.as_deref(), Some("agy.exe를 찾지 못했어요"));
+    assert_eq!(p.api_error.as_deref(), Some("agy.exe not found"));
 
     // reinstalled: found again by the next search, minutes later
     fake_exe(dir.path());

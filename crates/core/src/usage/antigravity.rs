@@ -172,7 +172,7 @@ impl Provider for Antigravity {
         // install or a removed file at once, and the search has its own interval
         let Some(exe) = self.exe(ctx, &home, now) else {
             ctx.state.exe_path = None;
-            ctx.state.api_error = Some("agy.exe를 찾지 못했어요".into());
+            ctx.state.api_error = Some("agy.exe not found".into());
             return;
         };
         ctx.state.exe_path = Some(exe.to_string_lossy().into_owned());

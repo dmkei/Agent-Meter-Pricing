@@ -40,7 +40,7 @@
   const balanceOf = (p) => (p.balance ? Object.assign({ infos: [] }, p.balance) : null);
   /** The low-balance flag: a currency code, or "" for the main one when there is none. */
   const isLow = (bal) => !!bal && bal.low != null;
-  /** "사용 불가" / "잔액 없음" for a reading without any currency line. */
+  /** "Unavailable" / "No balance" for a reading without any currency line. */
   const noLinesText = (bal) => tr(bal.available ? 'bal.noneShort' : 'bal.unavailableShort');
   /** DeepSeek: why there is no balance to show yet. */
   function balanceWaiting(p, settings) {
@@ -78,7 +78,7 @@
     if (U.balanceOnly(p)) lines.push(tr('bal.usageNone'));
     else lines.push(tr('w.tipToday', { n: U.fmtNum(t.today), cost: U.fmtMoney(t.costToday) }));
     if (qwenIdle(p)) lines.push(tr('qwen.recording'));
-    if (p.apiError) lines.push(`! ${I18N.apiError(p.apiError)}`);
+    if (p.apiError) lines.push(`! ${p.apiError}`);
     return lines.join('\n');
   }
 
@@ -137,7 +137,7 @@
   //     a cold sweat, a dizzy spell, a little cheer. Nothing else: the chaos encounter is not
   //     part of the random repertoire. It belongs to one moment only — a limit that hits 0%:
   //     the agent's block bounces and its logo whirs round, everything stops dead for 3 s,
-  //     then one flat quip ("ㅋㅋ" in Korean, "bruh." otherwise), and the 0% bubble follows.
+  //     then one flat quip ("bruh."), and the 0% bubble follows.
   // Only the preview in the settings page can bring chaos up on demand (PREVIEW_ENCOUNTERS).
   // Every stage is keyed to elapsed time, so a re-render in the middle picks the animation up
   // where it is instead of restarting it (the widget re-renders on stage boundaries).

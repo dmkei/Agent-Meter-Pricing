@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       all_platforms:
-        description: 'Linux 설치 파일도 만들기 (기본: Windows + macOS)'
+        description: 'Also build the Linux installer (default: Windows + macOS)'
         type: boolean
         default: false
 

@@ -2,7 +2,7 @@
 //! widget on top of the taskbar.
 
 use crate::http::UreqHttp;
-use crate::i18n::{fmt_left, pick};
+use crate::i18n::fmt_left;
 use crate::state::{lock, AlertMemo, AppState, UsageCmd};
 use crate::windows::{keep_on_top, layout_widget, screen_geometry, Rect, WIDGET};
 use agentmeter_core::time::now_ms;
@@ -119,7 +119,7 @@ fn check_summary(app: &AppHandle, snap: &Snapshot) {
     }
     let totals = agentmeter_core::summary::totals(snap);
     let Some((title, body)) =
-        agentmeter_core::summary::compose(&s.summary, &totals, crate::i18n::en(app))
+        agentmeter_core::summary::compose(&s.summary, &totals)
     else {
         return;
     };
@@ -183,7 +183,7 @@ fn forecast_memo_path(app: &AppHandle) -> std::path::PathBuf {
 /// "Balance low" (DeepSeek): once each time the watched balance falls under the amount set in
 /// Agents, again only after a top-up brought it back over. Not for the first reading after
 /// start-up, like the limit alerts; turning the warning on while already low does notify.
-fn check_balance(app: &AppHandle, p: &agentmeter_core::usage::ProviderSnapshot, en: bool) {
+fn check_balance(app: &AppHandle, p: &agentmeter_core::usage::ProviderSnapshot) {
     let st = app.state::<AppState>();
     let Some(b) = &p.balance else { return };
     let key = format!("{}:balance", p.id);
@@ -208,17 +208,8 @@ fn check_balance(app: &AppHandle, p: &agentmeter_core::usage::ProviderSnapshot, 
     // nothing in the watched currency (an unavailable account with no balance lines): 0
     let left = format!("{cur} {:.2}", total.unwrap_or(0.0));
     let left = left.trim();
-    let (title, body) = if en {
-        (
-            format!("{} balance low", p.name),
-            format!("{left} left (warning below {below:.2})"),
-        )
-    } else {
-        (
-            format!("{} 잔액 부족", p.name),
-            format!("남은 잔액 {left} (경고 기준 {below:.2})"),
-        )
-    };
+    let title = format!("{} balance low", p.name);
+    let body = format!("{left} left (warning below {below:.2})");
     notify(app, &title, &body);
 }
 
@@ -227,7 +218,6 @@ fn check_alerts(app: &AppHandle, snap: &Snapshot) {
     let st = app.state::<AppState>();
     let s = st.settings();
     let now = now_ms();
-    let en = crate::i18n::en(app);
     let first = lock(&st.alerts).is_empty();
     let saved: serde_json::Map<String, serde_json::Value> = if first {
         crate::state::read_json(&forecast_memo_path(app))
@@ -238,7 +228,7 @@ fn check_alerts(app: &AppHandle, snap: &Snapshot) {
     };
     let mut forecast_changed = false;
     for p in snap.providers.iter().filter(|p| p.enabled) {
-        check_balance(app, p, en);
+        check_balance(app, p);
         for w in p.windows.iter().filter(|w| !w.minor) {
             let key = format!("{}:{}", p.id, w.id);
             let prev = lock(&st.alerts).get(&key).cloned();
@@ -260,19 +250,12 @@ fn check_alerts(app: &AppHandle, snap: &Snapshot) {
                 if level > prev.level {
                     let t = s.alert_thresholds[level - 1];
                     let _ = app.emit("event", json!({ "type": "alert", "provider": p.id, "label": w.label, "percent": w.used_percent, "threshold": t }));
-                    let left = |ms| fmt_left(ms, en);
-                    let body = match (w.resets_at, en) {
-                        (Some(r), false) => format!("{} 후 리셋", left(r - now)),
-                        (Some(r), true) => format!("Resets in {}", left(r - now)),
-                        (None, false) => "사용량을 확인하세요".into(),
-                        (None, true) => "Check your usage".into(),
+                    let body = match w.resets_at {
+                        Some(r) => format!("Resets in {}", fmt_left(r - now)),
+                        None => "Check your usage".to_string(),
                     };
                     let pct = w.used_percent.round();
-                    let title = if en {
-                        format!("{} {} {pct}% used", p.name, w.label)
-                    } else {
-                        format!("{} {} {pct}% 사용", p.name, w.label)
-                    };
+                    let title = format!("{} {} {pct}% used", p.name, w.label);
                     notify(app, &title, &body);
                 }
                 if s.notify_reset && prev.pct >= 30.0 && w.used_percent <= prev.pct - 30.0 {
@@ -280,16 +263,8 @@ fn check_alerts(app: &AppHandle, snap: &Snapshot) {
                         "event",
                         json!({ "type": "reset", "provider": p.id, "label": w.label }),
                     );
-                    let title = if en {
-                        format!("{} {} reset", p.name, w.label)
-                    } else {
-                        format!("{} {} 리셋됨", p.name, w.label)
-                    };
-                    notify(
-                        app,
-                        &title,
-                        pick(en, "다시 넉넉하게 쓸 수 있어요", "Plenty of room again"),
-                    );
+                    let title = format!("{} {} reset", p.name, w.label);
+                    notify(app, &title, "Plenty of room again");
                 }
             }
             if let (true, true, Some(eta), Some(reset)) = (
@@ -301,18 +276,9 @@ fn check_alerts(app: &AppHandle, snap: &Snapshot) {
                 if forecast_due(w.used_percent, eta, reset, now, memo.forecast_for) {
                     memo.forecast_for = Some(reset);
                     forecast_changed = true;
-                    let (runs, resets) = (fmt_left(eta - now, en), fmt_left(reset - now, en));
-                    let (title, body) = if en {
-                        (
-                            format!("{} {} running out", p.name, w.label),
-                            format!("At this pace it runs out in {runs} · resets in {resets}"),
-                        )
-                    } else {
-                        (
-                            format!("{} {} 곧 소진", p.name, w.label),
-                            format!("지금 속도면 {runs} 후 한도 도달 · 리셋은 {resets} 후"),
-                        )
-                    };
+                    let (runs, resets) = (fmt_left(eta - now), fmt_left(reset - now));
+                    let title = format!("{} {} running out", p.name, w.label);
+                    let body = format!("At this pace it runs out in {runs} · resets in {resets}");
                     notify(app, &title, &body);
                 }
             }

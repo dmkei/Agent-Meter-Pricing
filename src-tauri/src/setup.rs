@@ -24,10 +24,9 @@ struct Agent {
     /// What to run once the CLI exists.
     login: &'static str,
     hint: &'static str,
-    hint_en: &'static str,
 }
 
-/// The connect terminal's text, in the app's language.
+/// The connect terminal's text.
 struct Msg {
     title: &'static str,
     connecting: &'static str,
@@ -38,19 +37,6 @@ struct Msg {
     need_node: &'static str,
     need_node_sh: &'static str,
 }
-
-const KO: Msg = Msg {
-    title: "연결",
-    connecting: "로그인을 연결해요.",
-    installing: "가 설치돼 있지 않아서 먼저 설치해요.",
-    failed: "설치에 실패했어요. 위 메시지를 확인하세요.",
-    done: "로그인이 끝나면 AgentMeter가 알아서 감지해요. 끝나면 이 창은 닫아도 돼요.",
-    official: "공식 설치 프로그램으로 설치해요...",
-    need_node:
-        "Node.js가 필요해요. 열리는 페이지에서 LTS 버전을 설치한 뒤 [원클릭 연결]을 다시 누르세요.",
-    need_node_sh:
-        "Node.js가 필요해요. https://nodejs.org 에서 LTS를 설치한 뒤 [원클릭 연결]을 다시 누르세요.",
-};
 
 const EN: Msg = Msg {
     title: "connect",
@@ -74,8 +60,7 @@ const AGENTS: [Agent; 4] = [
         official_sh: "curl -fsSL https://claude.ai/install.sh | bash",
         official_dir_sh: "$HOME/.local/bin",
         login: "claude",
-        hint: "안내에 따라 Claude 계정으로 로그인하세요. 로그인 화면이 안 나오면 /login 을 입력하세요.",
-        hint_en: "Log in with your Claude account. If no login screen appears, type /login.",
+        hint: "Log in with your Claude account. If no login screen appears, type /login.",
     },
     Agent {
         id: "codex",
@@ -87,8 +72,7 @@ const AGENTS: [Agent; 4] = [
         official_sh: "",
         official_dir_sh: "",
         login: "codex login",
-        hint: "브라우저가 열리면 ChatGPT 계정으로 로그인하세요.",
-        hint_en: "Log in with your ChatGPT account in the browser that opens.",
+        hint: "Log in with your ChatGPT account in the browser that opens.",
     },
     Agent {
         id: "gemini",
@@ -100,8 +84,7 @@ const AGENTS: [Agent; 4] = [
         official_sh: "",
         official_dir_sh: "",
         login: "gemini",
-        hint: "인증 방법에서 'Login with Google'을 고르고 브라우저에서 로그인하세요.",
-        hint_en: "Choose 'Login with Google' and log in in the browser.",
+        hint: "Choose 'Login with Google' and log in in the browser.",
     },
     // Windows only: AgentMeter reads its limits through Windows ConPTY.
     Agent {
@@ -114,8 +97,7 @@ const AGENTS: [Agent; 4] = [
         official_sh: "",
         official_dir_sh: "",
         login: "agy",
-        hint: "Google 계정으로 로그인하고 첫 실행 설정을 끝내세요. 끝나면 /quit 으로 나가도 돼요.",
-        hint_en: "Log in with your Google account and finish the first-run setup. Then you can leave with /quit.",
+        hint: "Log in with your Google account and finish the first-run setup. Then you can leave with /quit.",
     },
 ];
 
@@ -268,24 +250,20 @@ pub fn status(antigravity_path: &str) -> Value {
     Value::Object(out)
 }
 
-fn script(a: &Agent, en: bool) -> (String, &'static str) {
+fn script(a: &Agent) -> (String, &'static str) {
     if cfg!(windows) {
-        (cmd_script(a, en), "cmd")
+        (cmd_script(a), "cmd")
     } else {
-        (sh_script(a, en), "command")
+        (sh_script(a), "command")
     }
 }
 
-fn texts(a: &Agent, en: bool) -> (&'static Msg, &'static str) {
-    if en {
-        (&EN, a.hint_en)
-    } else {
-        (&KO, a.hint)
-    }
+fn texts(a: &Agent) -> (&'static Msg, &'static str) {
+    (&EN, a.hint)
 }
 
-fn cmd_script(a: &Agent, en: bool) -> String {
-    let (m, hint) = texts(a, en);
+fn cmd_script(a: &Agent) -> String {
+    let (m, hint) = texts(a);
     // Claude and Antigravity have official installers that need no Node.js.
     let no_node = if !a.official_win.is_empty() {
         format!(
@@ -360,8 +338,8 @@ fn cmd_script(a: &Agent, en: bool) -> String {
     s
 }
 
-fn sh_script(a: &Agent, en: bool) -> String {
-    let (m, hint) = texts(a, en);
+fn sh_script(a: &Agent) -> String {
+    let (m, hint) = texts(a);
     let no_node = if !a.official_sh.is_empty() {
         format!(
             "  echo \"{}\"\n  {}\n  export PATH=\"{}:$PATH\"\n",
@@ -434,19 +412,19 @@ fn open_terminal(path: &Path) -> std::io::Result<()> {
                 return Ok(());
             }
         }
-        Err(std::io::Error::other("터미널을 찾지 못했어요"))
+        Err(std::io::Error::other("No terminal found"))
     }
 }
 
 /// Start the connect flow for one agent; returns once the terminal is open.
 pub fn connect(app: &AppHandle, id: &str) -> Result<(), String> {
-    let a = agent(id).ok_or("이 에이전트는 로그인 연결이 없어요")?;
+    let a = agent(id).ok_or("This agent has no login to connect")?;
     if a.id == "antigravity" && !cfg!(windows) {
-        return Err("Antigravity 수집은 현재 Windows에서만 지원합니다".into());
+        return Err("Antigravity collection is Windows-only for now".into());
     }
     let dir = app.state::<AppState>().data_dir.join("setup");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let (body, ext) = script(a, crate::i18n::en(app));
+    let (body, ext) = script(a);
     let path = dir.join(format!("connect-{}.{ext}", a.id));
     std::fs::write(&path, body).map_err(|e| e.to_string())?;
     #[cfg(unix)]
@@ -454,7 +432,7 @@ pub fn connect(app: &AppHandle, id: &str) -> Result<(), String> {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
     }
-    open_terminal(&path).map_err(|e| format!("터미널을 열지 못했어요: {e}"))?;
+    open_terminal(&path).map_err(|e| format!("Couldn't open a terminal: {e}"))?;
     watch(app.clone(), a.id);
     Ok(())
 }
@@ -490,9 +468,9 @@ mod tests {
     fn scripts_are_well_formed() {
         let dir = std::env::temp_dir().join("agentmeter-setup-test");
         std::fs::create_dir_all(&dir).unwrap();
-        for (a, en) in AGENTS.iter().flat_map(|a| [(a, false), (a, true)]) {
-            let sh = sh_script(a, en);
-            let p = dir.join(format!("{}-{en}.sh", a.id));
+        for a in AGENTS.iter() {
+            let sh = sh_script(a);
+            let p = dir.join(format!("{}.sh", a.id));
             std::fs::write(&p, &sh).unwrap();
             if cfg!(unix) {
                 let ok = std::process::Command::new("bash")
@@ -502,7 +480,7 @@ mod tests {
                     .unwrap();
                 assert!(ok.success(), "bash syntax: {}", a.id);
             }
-            let cmd = cmd_script(a, en);
+            let cmd = cmd_script(a);
             assert!(cmd.contains(&format!("call {}", a.login)));
             assert!(
                 !cmd.lines().any(|l| l.starts_with(' ')),

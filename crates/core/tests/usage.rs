@@ -928,7 +928,7 @@ fn expired_claude_login_is_refreshed_and_saved() {
         .iter()
         .find(|p| p.id == "claude")
         .unwrap();
-    assert!(c.api_error.as_deref().unwrap().contains("원클릭 연결"));
+    assert!(c.api_error.as_deref().unwrap().contains("Use Connect"));
     svc.refresh(&settings(json!({})), true, now + 5 * MIN);
     let token_calls = calls
         .lock()

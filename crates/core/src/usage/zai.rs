@@ -64,19 +64,19 @@ impl Provider for Zai {
         match res.expect("asked at least once") {
             Err(e) => {
                 ctx.state.api_error = Some(format!(
-                    "연결 실패: {}",
+                    "Connection failed: {}",
                     e.chars().take(120).collect::<String>()
                 ))
             }
             Ok(r) if r.status == 429 => {
-                ctx.state.api_error = Some("요청이 너무 많습니다 (잠시 후 재시도)".into());
+                ctx.state.api_error = Some("Too many requests (retrying shortly)".into());
                 ctx.backoff = true;
             }
             Ok(r) if r.status == 401 || r.status == 403 => {
-                ctx.state.api_error = Some(format!("API 키가 올바르지 않습니다 ({})", r.status));
+                ctx.state.api_error = Some(format!("The API key is not valid ({})", r.status));
             }
             Ok(r) if !r.ok() => {
-                ctx.state.api_error = Some(format!("할당량 API 오류 ({})", r.status))
+                ctx.state.api_error = Some(format!("Quota API error ({})", r.status))
             }
             Ok(r) => match r.json.as_ref().map(parse) {
                 Some(Ok((windows, plan))) => {
@@ -90,7 +90,7 @@ impl Provider for Zai {
                     ctx.state.limits = Some(Limits { at: now, windows });
                 }
                 Some(Err(e)) => ctx.state.api_error = Some(e),
-                None => ctx.state.api_error = Some("할당량 API 오류 (응답 형식)".into()),
+                None => ctx.state.api_error = Some("Quota API error (unexpected response)".into()),
             },
         }
     }
@@ -109,9 +109,9 @@ pub fn parse(json: &Value) -> Result<(Vec<UsageWindow>, Option<String>), String>
             .or_else(|| str_of(json.get("message")))
             .unwrap_or("");
         return Err(match code {
-            401 | 1000 | 1001 | 1002 => format!("API 키가 올바르지 않습니다 ({code})"),
+            401 | 1000 | 1001 | 1002 => format!("The API key is not valid ({code})"),
             _ => format!(
-                "Z.AI 오류 {code}: {}",
+                "Z.AI error {code}: {}",
                 msg.chars().take(80).collect::<String>()
             ),
         });
@@ -120,7 +120,7 @@ pub fn parse(json: &Value) -> Result<(Vec<UsageWindow>, Option<String>), String>
     let limits = data
         .get("limits")
         .and_then(|l| l.as_array())
-        .ok_or("응답에 한도 정보(limits)가 없습니다")?;
+        .ok_or("The response had no limits")?;
     let mut out = vec![];
     for l in limits {
         let unit = l.get("unit").and_then(|v| v.as_i64());
@@ -165,7 +165,7 @@ pub fn parse(json: &Value) -> Result<(Vec<UsageWindow>, Option<String>), String>
         _ => 2,
     });
     if out.is_empty() {
-        return Err("응답에 5시간 · 주간 한도가 없습니다".into());
+        return Err("The response had no 5-hour or weekly limit".into());
     }
     let plan = str_of(data.get("level")).map(String::from);
     Ok((out, plan))

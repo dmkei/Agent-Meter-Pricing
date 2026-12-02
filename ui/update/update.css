@@ -1,4 +1,4 @@
-/* "새 버전이 나왔어요" window. No inline <style>: Tauri's CSP hash would disable style="". */
+/* "A new version is available" window. No inline <style>: Tauri's CSP hash would disable style="". */
 html,
 body {
   height: 100%;

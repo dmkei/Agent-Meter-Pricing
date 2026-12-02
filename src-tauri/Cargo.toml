@@ -15,7 +15,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 agentmeter-antigravity = { path = "../crates/antigravity" }
-sys-locale = "0.3"
 agentmeter-core = { path = "../crates/core" }
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-notification = "2"

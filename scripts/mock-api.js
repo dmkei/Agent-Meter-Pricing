@@ -184,7 +184,7 @@
   const provider = (o) => Object.assign({ enabled: true, visible: true, hiddenWindows: [], useApi: true, extraPaths: '', budget5h: 0, budgetWeek: 0, command: '' }, o);
   let settings = {
     v: 3, mode: 'floating', docked: true, widgetVisible: true, hotkeyMode: 'PageUp', hotkeyVisible: 'Shift+PageUp', hotkeyDashboard: '',
-    valueMode: 'remaining', statsPeriod: 'today', resetFormat: 'relative', currency: 'auto', krwRate: 0, language: 'ko',
+    valueMode: 'remaining', statsPeriod: 'today', resetFormat: 'relative', currency: 'auto', krwRate: 0,
     taskbar: display({}),
     floating: display({ name: true, pace: true, tokens: true, cost: true, system: false, minorWindows: false }),
     opacity: 0.92, scale: 1,
@@ -221,7 +221,6 @@
   if (qs.get('scheme')) settings.theme.mode = qs.get('scheme');
   if (qs.get('value')) settings.valueMode = qs.get('value');
   if (qs.get('period')) settings.statsPeriod = qs.get('period');
-  if (qs.get('lang')) settings.language = qs.get('lang');
   if (qs.get('agents')) {
     const shown = qs.get('agents').split(',');
     for (const [id, c] of Object.entries(settings.providers)) c.visible = shown.includes(id);
@@ -238,7 +237,7 @@
   // a found update (?update=available), as the updater reports it
   const NEW_UPDATE = {
     state: 'available', version: '0.2.25', current: '0.2.24', auto: true, at: now,
-    notes: '- 새 버전이 나오면 "지금 업데이트 / 나중에"를 고르는 창이 떠요\n- 설정 → 일반 → 업데이트에서 패치노트를 볼 수 있어요\n- 위젯 우클릭 메뉴가 위젯 뒤로 가려지던 문제를 고쳤어요',
+    notes: '- A window now asks "Update now / Later" when a new version is out\n- Patch notes are under Settings → General → Updates\n- Fixed the widget right-click menu opening behind the widget',
   };
   let update = qs.get('update') === 'available' ? { ...NEW_UPDATE } : { state: 'latest', at: now - 40 * MIN };
 

@@ -6,7 +6,7 @@
  * time passes (a time-lapse).
  * A reproduction, not a screen recording: the real widget UI (ui/widget) is rendered with the
  * demo data of scripts/mock-api.js, frame by frame, and the frames are joined with ffmpeg.
- *   node docs/screenshots/demo-gif.js        → docs/screenshots/demo.gif, docs/screenshots/en/demo.gif
+ *   node docs/screenshots/demo-gif.js        → docs/screenshots/en/demo.gif
  * Requires Playwright with Chromium, ffmpeg and gifsicle. Kept under docs/ so changing it never cuts a release.
  * Size budget: GitHub's image proxy (camo) refuses anything over 5 MB, so each GIF must stay under
  * MAX_BYTES; gifsicle's light lossy pass (identical frames merged, timing kept) gets it there. */
@@ -30,15 +30,6 @@ const DESK = { width: 1920, height: 1080 };
 const SCALE = 1200 / 880;
 
 const TEXT = {
-  ko: {
-    a: ['작업표시줄 시계 옆에 딱 붙어서', 'Claude · Codex · Gemini · Antigravity · Grok 한도를 한 줄로'],
-    b: ['남은 양 · 리셋까지 남은 시간 · 소진 예측', '쓰는 동안 숫자와 막대가 실시간으로 따라와요'],
-    c: ['PageUp 한 번이면 카드형으로', '토큰 · 비용까지 자세히'],
-    d: ['다시 PageUp, 가로형으로', '평소엔 시계 옆에 조용히 붙어 있어요'],
-    e: ['더블클릭하면 대시보드', '분석 · 위젯 · 테마 · 에이전트를 톡톡 넘겨보세요'],
-    clock: (h, m) => `${h < 12 ? '오전' : '오후'} ${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}<br>2026-11-25`,
-    lapse: '타임랩스',
-  },
   en: {
     a: ['Docked right next to the taskbar clock', 'Claude, Codex, Gemini, Antigravity and Grok in one line'],
     b: ['Remaining, time to reset, run-out forecast', 'Numbers and bars follow along as you work'],
@@ -512,7 +503,7 @@ async function main() {
   const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch();
   const errors = [];
-  for (const [lang, sub] of [['ko', ''], ['en', 'en']]) {
+  for (const [lang, sub] of [['en', 'en']]) {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'am-demo-'));
     const p = await browser.newPage({ viewport: VIEW, deviceScaleFactor: SCALE });
     p.on('pageerror', (e) => errors.push(`${lang}: ${e.message}`));
@@ -554,7 +545,7 @@ async function main() {
       `${(total / 1000).toFixed(1)} s (strip ${Math.round((strip / total) * 100)}%)`, `zoom ${zoom}x, strip text at ${(zoom * SCALE).toFixed(2)}x its real size, zoomed strip ${Math.round(stripW * zoom * SCALE)} px across the pan`,
       `card ${cardW}x${cardH} at ${cardZoom}x (${Math.round(((cardW * cardZoom) / VIEW.width) * 100)}% of the frame width)`);
     fs.rmSync(tmp, { recursive: true, force: true });
-    if (lang === 'ko') {
+    if (lang === 'en') {
       let at = 0;
       for (const g of segments(TEXT[lang])) {
         const n = Math.max(1, Math.round(g.dur * FPS));

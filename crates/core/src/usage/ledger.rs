@@ -311,7 +311,7 @@ impl Ledger {
                 b.w += r.w;
                 b.cost += r.cost.unwrap_or(0.0);
             };
-            add(&mut models, r.model.as_deref().unwrap_or("(알 수 없음)"));
+            add(&mut models, r.model.as_deref().unwrap_or("(unknown)"));
             if let Some(p) = &r.project {
                 add(&mut projects, p);
             }

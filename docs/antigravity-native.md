@@ -14,14 +14,14 @@ Antigravity CLI is its own agent in AgentMeter (Dashboard → Agents → **Antig
    Google LLC signature is used. While nothing is found it looks again after 3 and 6 minutes, then every
    10 minutes, and at once on a manual refresh. A path that was found is kept until its file is gone: a
    failed collection or a search that comes up empty does not make the agent "not detected".
-2. **Not installed?** Press **Connect** (*원클릭 연결*). A terminal runs the official installer
+2. **Not installed?** Press **Connect**. A terminal runs the official installer
    (`irm https://antigravity.google/cli/install.ps1 | iex`) and then `agy`, so you can log in and finish the
    first-run setup. AgentMeter notices when `~/.gemini/antigravity-cli/cache/onboarding.json` reports the setup
    as complete and refreshes.
-3. **Somewhere else?** Press **Browse…** (*찾아보기…*) and pick `agy.exe`. A file without a valid Google LLC
-   signature is refused. **Find automatically** (*자동으로 찾기*) goes back to the search.
+3. **Somewhere else?** Press **Browse…** and pick `agy.exe`. A file without a valid Google LLC
+   signature is refused. **Find automatically** goes back to the search.
 
-Keep **Official usage API** (*공식 사용량 API*) on. Antigravity writes no token logs AgentMeter reads, so it
+Keep **Official usage API** on. Antigravity writes no token logs AgentMeter reads, so it
 shows limits but no token counts or costs.
 
 Settings from earlier versions, where the path was entered under Gemini, move to the Antigravity agent on

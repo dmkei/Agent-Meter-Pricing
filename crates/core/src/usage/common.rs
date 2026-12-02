@@ -461,7 +461,7 @@ pub fn run_command(command: &str, timeout: Duration) -> Result<Value, String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("명령 실행 실패: {e}"))?;
+        .map_err(|e| format!("Command failed to start: {e}"))?;
     let mut stdout = child.stdout.take().unwrap();
     let mut stderr = child.stderr.take().unwrap();
     let out_t = std::thread::spawn(move || {
@@ -479,20 +479,20 @@ pub fn run_command(command: &str, timeout: Duration) -> Result<Value, String> {
         None => {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("명령 시간 초과".into());
+            return Err("Command timed out".into());
         }
     };
     let out = out_t.join().unwrap_or_default();
     let err = err_t.join().unwrap_or_default();
     if !status.success() {
         let msg = if err.trim().is_empty() {
-            format!("명령 실패 ({status})")
+            format!("Command failed ({status})")
         } else {
             err.trim().chars().take(300).collect()
         };
         return Err(msg);
     }
-    serde_json::from_str(out.trim()).map_err(|_| "명령 출력이 JSON이 아닙니다".to_string())
+    serde_json::from_str(out.trim()).map_err(|_| "Command output isn't JSON".to_string())
 }
 
 pub fn normalize_command_windows(data: &Value) -> Vec<UsageWindow> {

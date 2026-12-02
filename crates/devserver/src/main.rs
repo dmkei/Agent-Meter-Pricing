@@ -49,13 +49,13 @@ fn main() {
     let server = match Server::http(("127.0.0.1", port)) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("포트 {port}을(를) 열 수 없어요 ({e}). 다른 포트: cargo run -p agentmeter-devserver -- --port 1421");
+            eprintln!("Can't open port {port} ({e}). Try another: cargo run -p agentmeter-devserver -- --port 1421");
             std::process::exit(1);
         }
     };
     let url = format!("http://localhost:{port}");
-    println!("🐾 AgentMeter 미리보기: {url}");
-    println!("   ui/ 파일을 저장하면 브라우저가 자동으로 새로고침돼요. 끝내려면 Ctrl+C");
+    println!("AgentMeter preview: {url}");
+    println!("   Saving a file in ui/ reloads the browser automatically. Ctrl+C to stop");
 
     let changes = Arc::new(Changes {
         state: Mutex::new((0, "reload")),
@@ -80,7 +80,7 @@ fn open_browser(url: &str) {
     #[cfg(all(unix, not(target_os = "macos")))]
     let r = Command::new("xdg-open").arg(url).spawn();
     if r.is_err() {
-        println!("   브라우저에서 {url} 을 열어주세요.");
+        println!("   Open {url} in your browser.");
     }
 }
 
@@ -215,12 +215,12 @@ fn spawn_watcher(root: PathBuf, changes: Arc<Changes>) {
             let kind = if css_only { "css" } else { "reload" };
             for p in &changed {
                 println!(
-                    "   변경: {} → {}",
+                    "   Changed: {} → {}",
                     p.strip_prefix(&root).unwrap_or(p).display(),
                     if css_only {
-                        "스타일 교체"
+                        "style swap"
                     } else {
-                        "새로고침"
+                        "reload"
                     }
                 );
             }

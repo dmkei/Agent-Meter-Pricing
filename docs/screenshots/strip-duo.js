@@ -2,7 +2,7 @@
 /* README still of the docked strip with only Claude and Codex, no clock or app buttons around it,
  * rendered large (3x) so it reads at full README width. The real widget UI (ui/widget) with the
  * demo data of scripts/mock-api.js.
- *   node docs/screenshots/strip-duo.js   → docs/screenshots/widget-strip-duo.png, en/widget-strip-duo.png
+ *   node docs/screenshots/strip-duo.js   → docs/screenshots/en/widget-strip-duo.png
  * Requires Playwright with Chromium. Kept under docs/ so changing it never cuts a release. */
 'use strict';
 
@@ -36,7 +36,7 @@ const stage = (lang) => `<!doctype html><html lang="${lang}"><head><meta charset
 async function main() {
   const srv = http.createServer((req, res) => {
     const rel = decodeURIComponent(req.url.split('?')[0]);
-    const m = rel.match(/^\/__strip\/(ko|en)$/);
+    const m = rel.match(/^\/__strip\/(en)$/);
     if (m) {
       res.writeHead(200, { 'content-type': TYPES['.html'] });
       return res.end(stage(m[1]));
@@ -58,7 +58,7 @@ async function main() {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
   const browser = await chromium.launch();
-  for (const [lang, sub] of [['ko', ''], ['en', 'en']]) {
+  for (const [lang, sub] of [['en', 'en']]) {
     const p = await browser.newPage({ viewport: { width: 900, height: 200 }, deviceScaleFactor: 3 });
     await p.addInitScript(MOCK);
     await p.goto(`${base}/__strip/${lang}`);

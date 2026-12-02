@@ -11,10 +11,9 @@ themselves from there. This page is for whoever maintains the repository.
    (`publish`). If only one platform built, the release still goes out with that one and the run is red.
 2. The version becomes `0.2.<run number>`. Pushes that only touch documentation (`**.md`, `docs/**`)
    don't start a release.
-3. `scripts/release-notes.js` stamps the `## 다음 버전` ("next version") heading of
+3. `scripts/release-notes.js` stamps the `## Next version` heading of
    [CHANGELOG.md](../CHANGELOG.md) with the real version and date. That section becomes the release body.
-4. [`tauri-action`](https://github.com/tauri-apps/tauri-action) builds the NSIS installer (English and
-   Korean, picked from the Windows language) and the universal `.dmg` / `.app.tar.gz` (Apple Silicon +
+4. [`tauri-action`](https://github.com/tauri-apps/tauri-action) builds the NSIS installer (English) and the universal `.dmg` / `.app.tar.gz` (Apple Silicon +
    Intel, ad-hoc signed), signs the update bundles, and uploads them to the `v0.2.<run>` release
    with `latest.json` (`windows-x86_64`, `darwin-aarch64`, `darwin-x86_64`).
 5. Installed apps read `releases/latest/download/latest.json`. They check 20 s after start and every
@@ -26,16 +25,16 @@ themselves. Local and `cargo tauri dev` builds never replace themselves with the
 
 ## Writing patch notes
 
-Add one user-facing line per change under `## 다음 버전` at the top of `CHANGELOG.md`:
+Add one user-facing line per change under `## Next version` at the top of `CHANGELOG.md`:
 
 ```markdown
-## 다음 버전
+## Next version
 
 - Fixed the widget's right-click menu opening behind the widget
 ```
 
 After a release is published, rename that heading in the repository to the released version
-(`## v0.2.23 · 2026-11-25`) and open a new empty `## 다음 버전` above it, so the next release's notes
+(`## v0.2.23 · 2026-11-25`) and open a new empty `## Next version` above it, so the next release's notes
 don't include this one's. The app bundles the same file and shows it under
 **Settings → General → Updates → Patch notes**.
 

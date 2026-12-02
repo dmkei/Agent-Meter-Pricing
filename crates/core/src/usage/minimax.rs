@@ -60,7 +60,7 @@ impl Provider for MiniMax {
         } else {
             &[GLOBAL, GLOBAL_FALLBACK]
         };
-        let mut last = Reply::Err("연결 실패".into());
+        let mut last = Reply::Err("Connection failed".into());
         for url in urls {
             last = ask(ctx.http, url, &key, now);
             if matches!(last, Reply::Ok { .. } | Reply::Busy) {
@@ -79,7 +79,7 @@ impl Provider for MiniMax {
                 ctx.state.limits = Some(Limits { at: now, windows });
             }
             Reply::Busy => {
-                ctx.state.api_error = Some("요청이 너무 많습니다 (잠시 후 재시도)".into());
+                ctx.state.api_error = Some("Too many requests (retrying shortly)".into());
                 ctx.backoff = true;
             }
             Reply::Err(e) => ctx.state.api_error = Some(e),
@@ -95,14 +95,14 @@ fn ask(http: &dyn Http, url: &str, key: &str, now: i64) -> Reply {
     ];
     match fetch_json(http, "GET", url, &headers, None) {
         Err(e) => Reply::Err(format!(
-            "연결 실패: {}",
+            "Connection failed: {}",
             e.chars().take(120).collect::<String>()
         )),
         Ok(r) if r.status == 429 => Reply::Busy,
-        Ok(r) if !r.ok() => Reply::Err(format!("할당량 API 오류 ({})", r.status)),
+        Ok(r) if !r.ok() => Reply::Err(format!("Quota API error ({})", r.status)),
         Ok(r) => match r.json {
             Some(j) => parse(&j, now),
-            None => Reply::Err("할당량 API 오류 (응답 형식)".into()),
+            None => Reply::Err("Quota API error (unexpected response)".into()),
         },
     }
 }
@@ -116,10 +116,10 @@ pub fn parse(json: &Value, now: i64) -> Reply {
     if code != 0 {
         let msg = str_of(json.pointer("/base_resp/status_msg")).unwrap_or("");
         return Reply::Err(match code {
-            1004 => "API 키가 없거나 올바르지 않습니다 (1004)".into(),
-            2049 => "API 키와 리전이 맞지 않습니다 — Global/China 설정을 확인하세요 (2049)".into(),
+            1004 => "The API key is missing or invalid (1004)".into(),
+            2049 => "The API key and region don't match. Check the Global/China setting (2049)".into(),
             _ => format!(
-                "MiniMax 오류 {code}: {}",
+                "MiniMax error {code}: {}",
                 msg.chars().take(80).collect::<String>()
             ),
         });
@@ -128,7 +128,7 @@ pub fn parse(json: &Value, now: i64) -> Reply {
     let bucket = general_bucket(root).unwrap_or(root);
     let windows = windows_of(bucket, now);
     if windows.is_empty() {
-        return Reply::Err("응답에서 남은 % 정보를 찾을 수 없습니다".into());
+        return Reply::Err("The response had no remaining-% fields".into());
     }
     let plan = ["plan_name", "plan", "plan_type", "level", "package_name"]
         .iter()

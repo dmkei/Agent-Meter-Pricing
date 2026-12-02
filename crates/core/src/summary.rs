@@ -71,16 +71,15 @@ fn usd(v: f64) -> String {
 
 /// Title and body of the recap, or `None` when there was nothing to report.
 /// Amounts are API-equivalent USD, like the rest of the app.
-pub fn compose(mode: &str, t: &Totals, en: bool) -> Option<(String, String)> {
+pub fn compose(mode: &str, t: &Totals) -> Option<(String, String)> {
     let spend = if mode == "weekly" { t.cost_week } else { t.cost_today };
     if spend <= 0.0 {
         return None;
     }
-    let (title, label) = match (mode == "weekly", en) {
-        (false, true) => ("AgentMeter · today", "Today"),
-        (false, false) => ("AgentMeter · 오늘", "오늘"),
-        (true, true) => ("AgentMeter · this week", "7 days"),
-        (true, false) => ("AgentMeter · 이번 주", "7일"),
+    let (title, label) = if mode == "weekly" {
+        ("AgentMeter · this week", "7 days")
+    } else {
+        ("AgentMeter · today", "Today")
     };
     let mut body = if mode == "weekly" {
         format!("{label} {}", usd(t.cost_week))
@@ -90,8 +89,7 @@ pub fn compose(mode: &str, t: &Totals, en: bool) -> Option<(String, String)> {
     let total: f64 = t.models.iter().map(|m| m.cost).sum();
     if let Some(top) = t.models.first().filter(|m| m.cost > 0.0 && total > 0.0) {
         let share = (top.cost / total * 100.0).round() as i64;
-        let sep = if en { "Top model" } else { "가장 많이 쓴 모델" };
-        body.push_str(&format!(" · {sep}: {} ({share}%)", top.name));
+        body.push_str(&format!(" · Top model: {} ({share}%)", top.name));
     }
     Some((title.to_string(), body))
 }
@@ -180,32 +178,32 @@ mod tests {
             cost_week: 80.0,
             models: vec![model("claude-opus-5-5", 9.0), model("claude-haiku-5-5", 1.0)],
         };
-        let (title, body) = compose("daily", &t, true).unwrap();
+        let (title, body) = compose("daily", &t).unwrap();
         assert_eq!(title, "AgentMeter · today");
         assert_eq!(body, "Today $12.50 · 7d $80.00 · Top model: claude-opus-5-5 (90%)");
     }
 
     #[test]
-    fn weekly_text_and_korean() {
+    fn weekly_text() {
         let t = Totals {
             cost_today: 0.0,
             cost_week: 272.4,
             models: vec![model("sonnet", 1.0)],
         };
-        let (_, body) = compose("weekly", &t, true).unwrap();
+        let (_, body) = compose("weekly", &t).unwrap();
         assert_eq!(body, "7 days $272 · Top model: sonnet (100%)");
-        let (title, _) = compose("weekly", &t, false).unwrap();
-        assert_eq!(title, "AgentMeter · 이번 주");
+        let (title, _) = compose("weekly", &t).unwrap();
+        assert_eq!(title, "AgentMeter · this week");
     }
 
     #[test]
     fn nothing_to_report_means_no_notification() {
-        assert!(compose("daily", &Totals::default(), true).is_none());
+        assert!(compose("daily", &Totals::default()).is_none());
         let quiet_today = Totals {
             cost_week: 50.0,
             ..Default::default()
         };
-        assert!(compose("daily", &quiet_today, true).is_none());
-        assert!(compose("weekly", &quiet_today, true).is_some());
+        assert!(compose("daily", &quiet_today).is_none());
+        assert!(compose("weekly", &quiet_today).is_some());
     }
 }

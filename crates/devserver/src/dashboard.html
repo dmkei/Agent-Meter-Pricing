@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>AgentMeter 미리보기</title>
+    <title>AgentMeter preview</title>
     <style>
       body {
         margin: 0;
@@ -126,26 +126,26 @@
   </head>
   <body>
     <header>
-      <b><i></i>AgentMeter 미리보기</b>
-      <small>ui/ 파일을 저장하면 바로 반영돼요 · 데모 데이터</small>
+      <b><i></i>AgentMeter preview</b>
+      <small>Saving a file in ui/ applies instantly · demo data</small>
       <div class="grp">
         <span>Claude 5H</span>
         <button data-claude="idle">40%</button>
-        <button data-claude="work">작업 중</button>
-        <button data-claude="fast">85% 소진 예상</button>
+        <button data-claude="work">Working</button>
+        <button data-claude="fast">85% projected</button>
         <button data-claude="full">100%</button>
       </div>
       <div class="grp">
-        <span>표시</span>
-        <button data-set='{"valueMode":"used"}'>사용한 양</button>
-        <button data-set='{"valueMode":"remaining"}'>남은 양</button>
-        <button data-set='{"resetFormat":"clock"}'>리셋 시각</button>
-        <button data-set='{"resetFormat":"relative"}'>남은 시간</button>
+        <span>Show</span>
+        <button data-set='{"valueMode":"used"}'>Used</button>
+        <button data-set='{"valueMode":"remaining"}'>Remaining</button>
+        <button data-set='{"resetFormat":"clock"}'>Reset time</button>
+        <button data-set='{"resetFormat":"relative"}'>Time left</button>
       </div>
     </header>
     <main>
       <div>
-        <div class="cap">작업표시줄 모드 (작업표시줄 높이 48px)</div>
+        <div class="cap">Taskbar mode (taskbar height 48px)</div>
         <div class="taskbar">
           <div class="apps"><i></i><i></i><i></i><i></i><i></i></div>
           <iframe id="tb" src="/ui/widget/index.html?mode=taskbar&amp;tb=48" height="48" width="900" title="taskbar widget"></iframe>
@@ -154,11 +154,11 @@
       </div>
       <div class="row2">
         <div>
-          <div class="cap">이동 모드</div>
+          <div class="cap">Floating mode</div>
           <div class="floatbox"><iframe id="fl" src="/ui/widget/index.html?mode=floating" width="312" height="600" title="floating widget"></iframe></div>
         </div>
         <div>
-          <div class="cap">대시보드 (1060×720)</div>
+          <div class="cap">Dashboard (1060×720)</div>
           <iframe id="dash" src="/ui/dashboard/index.html?page=overview" width="1060" height="720" title="dashboard"></iframe>
         </div>
       </div>

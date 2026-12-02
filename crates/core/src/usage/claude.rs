@@ -180,9 +180,9 @@ impl Claude {
     /// Trade the refresh token for a new access token and save both where Claude Code
     /// keeps them, so Claude Code picks up the same login next time it runs.
     fn refresh(&mut self, ctx: &mut Ctx, creds: &mut Creds, now: i64) -> Result<(), String> {
-        const RELOGIN: &str = "로그인 만료 — 원클릭 연결로 다시 로그인하세요";
+        const RELOGIN: &str = "Login expired. Use Connect to log in again";
         let Some((path, whole)) = creds.file.as_mut() else {
-            return Err("토큰 만료 — 터미널에서 claude를 한 번 실행하면 갱신됩니다".into());
+            return Err("Token expired. Run claude once in a terminal to renew it".into());
         };
         let Some(rt) = str_of(creds.oauth.get("refreshToken")).map(String::from) else {
             return Err(RELOGIN.into());
@@ -199,7 +199,7 @@ impl Claude {
             "refresh_token": rt,
             "client_id": CLIENT_ID,
         });
-        let mut last = String::from("응답 없음");
+        let mut last = String::from("No response");
         for url in TOKEN_URLS {
             let r = match fetch_json(ctx.http, "POST", url, &headers, Some(body.clone())) {
                 Ok(r) => r,
@@ -210,7 +210,7 @@ impl Claude {
             };
             if r.status == 429 {
                 ctx.backoff = true;
-                return Err("로그인 갱신 요청이 많습니다 (잠시 후 재시도)".into());
+                return Err("Too many login refresh requests (retrying shortly)".into());
             }
             let ok = r.ok();
             let j = r.json.unwrap_or(Value::Null);
@@ -219,7 +219,7 @@ impl Claude {
                 let o = creds
                     .oauth
                     .as_object_mut()
-                    .ok_or("로그인 정보 형식이 달라요")?;
+                    .ok_or("Unexpected login file format")?;
                 o.insert("accessToken".into(), Value::from(token.unwrap_or_default()));
                 if let Some(new_rt) = str_of(j.get("refresh_token")) {
                     o.insert("refreshToken".into(), Value::from(new_rt));
@@ -233,7 +233,7 @@ impl Claude {
                 whole["claudeAiOauth"] = creds.oauth.clone();
                 let data = serde_json::to_vec(whole).map_err(|e| e.to_string())?;
                 write_private(path, &data)
-                    .map_err(|e| format!("갱신한 로그인 정보를 저장하지 못했어요: {e}"))?;
+                    .map_err(|e| format!("Couldn't save the renewed login: {e}"))?;
                 return Ok(());
             }
             let code = str_of(j.get("error")).unwrap_or_default();
@@ -244,7 +244,7 @@ impl Claude {
             }
             last = format!("{} {}", r.status, code);
         }
-        Err(format!("로그인 갱신 실패 ({last})"))
+        Err(format!("Login refresh failed ({last})"))
     }
 }
 
@@ -287,7 +287,7 @@ impl Provider for Claude {
 
     fn poll(&mut self, ctx: &mut Ctx, now: i64) {
         let Some(mut creds) = Self::read_credentials(ctx) else {
-            ctx.state.api_error = Some("Claude Code 로그인 정보를 찾을 수 없습니다".into());
+            ctx.state.api_error = Some("Claude Code login not found".into());
             return;
         };
         // the account profile (below) wins; the login file is only a starting point
@@ -352,12 +352,12 @@ impl Provider for Claude {
         match res {
             Err(e) => {
                 ctx.state.api_error = Some(format!(
-                    "연결 실패: {}",
+                    "Connection failed: {}",
                     e.chars().take(120).collect::<String>()
                 ))
             }
             Ok(r) if r.status == 429 => {
-                ctx.state.api_error = Some("요청이 너무 많습니다 (잠시 후 재시도)".into());
+                ctx.state.api_error = Some("Too many requests (retrying shortly)".into());
                 ctx.backoff = true;
             }
             Ok(r) => match (r.ok(), r.json) {
@@ -369,7 +369,7 @@ impl Provider for Claude {
                     }
                     ctx.state.limits = Some(Limits { at: now, windows });
                 }
-                _ => ctx.state.api_error = Some(format!("사용량 API 오류 ({})", r.status)),
+                _ => ctx.state.api_error = Some(format!("Usage API error ({})", r.status)),
             },
         }
     }

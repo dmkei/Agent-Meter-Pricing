@@ -21,7 +21,7 @@
   function render() {
     if (dragging) return;
     const s = S.settings;
-    window.AM_I18N.setLang(s.language);
+    window.AM_I18N.setLang();
     window.AM_UTIL.setMoney(s, S.fx);
     window.AM_THEME.apply(s);
     const mode = s.mode === 'floating' ? 'floating' : 'taskbar';
@@ -36,7 +36,7 @@
       taskbarHeight: (s.mode === 'floating' || docked(s) ? taskbarHeight : Number(s.stripHeight) || 40) / scale,
       docked: docked(s),
     });
-    // a new meme bubble (Korean UI): one short sound, and a re-render once it has faded out
+    // a new meme bubble: one short sound, and a re-render once it has faded out
     if (R.takeMemeEvents()) {
       api.memeSound().catch(() => {});
       clearTimeout(memeTimer);

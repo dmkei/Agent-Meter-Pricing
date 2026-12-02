@@ -377,7 +377,7 @@
   font-weight: 500;
 }
 
-/* Korean-only meme bubble (render.js meme()): nearly-out / out-of-limit quip.
+/* Meme bubble (render.js meme()): nearly-out / out-of-limit quip.
    A tinted speech bubble with a small tail that points back at the agent's icon; it sits in
    the row's own flow, so it never covers a neighbouring number or reset time. */
 .w .meme {

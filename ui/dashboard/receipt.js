@@ -60,7 +60,7 @@
   };
   const usd = (v) =>
     '$' + (Math.abs(v) >= 10000 ? Math.round(v).toLocaleString('en-US') : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-  const krw = (v) => '₩' + Math.round(v * (U.money.rate || 1400)).toLocaleString('ko-KR');
+  const krw = (v) => '₩' + Math.round(v * (U.money.rate || 1400)).toLocaleString('en-US');
 
   function stats(S, period) {
     const usage = S.usage || { providers: [] };

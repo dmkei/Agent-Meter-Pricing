@@ -200,7 +200,7 @@ pub fn export_csv(app: AppHandle, st: State<AppState>) -> Result<String, String>
     st.send_usage(UsageCmd::ExportCsv(tx));
     let csv = rx
         .recv_timeout(Duration::from_secs(10))
-        .map_err(|_| "내보내기 실패".to_string())?;
+        .map_err(|_| "Export failed".to_string())?;
     let dir = st.data_dir.join("exports");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let name = format!(
@@ -227,7 +227,7 @@ pub fn open_url(app: AppHandle, url: String) {
     }
 }
 
-/// A short system sound for the widget's meme bubble (Korean UI). Played natively so the
+/// A short system sound for the widget's meme bubble. Played natively so the
 /// webview's autoplay rules never swallow it.
 #[tauri::command]
 pub fn meme_sound() {
@@ -261,7 +261,7 @@ pub fn update_install(app: AppHandle) {
     crate::updater::install_now(&app);
 }
 
-/// "나중에" in the update window. async: it closes a window.
+/// "Later" in the update window. async: it closes a window.
 #[tauri::command]
 pub async fn update_later(app: AppHandle) {
     crate::updater::later(&app);
@@ -284,7 +284,7 @@ pub async fn setup_status(app: AppHandle) -> Value {
     crate::setup::status(&path)
 }
 
-/// "찾아보기…": pick agy.exe by hand. Returns its path once it checks out as the official,
+/// "Browse…": pick agy.exe by hand. Returns its path once it checks out as the official,
 /// Google-signed CLI (None if the dialog was closed). async: the dialog blocks.
 #[tauri::command]
 pub async fn antigravity_pick(app: AppHandle) -> Result<Option<String>, String> {
@@ -314,10 +314,10 @@ pub async fn receipt_copy_png(app: AppHandle, png: String) -> Result<(), String>
     })
     .map_err(|e| e.to_string())?;
     rx.recv_timeout(Duration::from_secs(10))
-        .map_err(|_| "클립보드가 응답하지 않아요".to_string())?
+        .map_err(|_| "The clipboard isn't responding".to_string())?
 }
 
-/// "PNG 저장": the same receipt written where the user points. None when the dialog was closed.
+/// "Save PNG": the same receipt written where the user points. None when the dialog was closed.
 #[tauri::command]
 pub async fn receipt_save_png(app: AppHandle, png: String) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;

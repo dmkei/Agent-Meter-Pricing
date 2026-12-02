@@ -11,14 +11,14 @@
   const main = $('#main');
 
   const S = await api.init();
-  /** Language from the settings: the static labels in index.html follow it too. */
+  /** Fill the static labels in index.html. */
   function applyLang() {
-    I18N.setLang(S.settings.language);
+    I18N.setLang();
     I18N.applyDom();
   }
   applyLang();
   let page = S.page || new URLSearchParams(location.search).get('page') || 'overview';
-  // "전체 패치노트 보기" from the update window opens 일반 with the notes on top
+  // "View all patch notes" from the update window opens General with the notes on top
   const startWithNotes = page === 'notes';
   if (startWithNotes) page = 'general';
   const ui = {
@@ -73,11 +73,11 @@
     return p.detected ? tr('ov.waiting') : tr('ov.noLogs');
   }
   const CONNECT_NAMES = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity CLI' };
-  /** "원클릭 연결" when the agent's CLI isn't logged in (or the API says so). */
+  /** "Connect" when the agent's CLI isn't logged in (or the API says so). */
   function connectBtn(p, { always = false } = {}) {
     const st = (S.setup || {})[p.id];
     if (!st || !st.supported) return '';
-    const needs = !st.login || (p.apiError && /로그인|만료|login|expired/i.test(p.apiError));
+    const needs = !st.login || (p.apiError && /login|expired/i.test(p.apiError));
     if (!needs && !always) return '';
     const label = needs ? tr('connect.btn') : tr('connect.relogin');
     return `<button class="btn sm ${needs ? 'primary' : ''}" data-act="connect" data-id="${p.id}">${label}</button>`;
@@ -91,7 +91,7 @@
     if (!st.login) return tr('connect.needLogin', { name });
     return tr('connect.ok', { name, exp: loginExpiry(p) });
   }
-  /** " · 로그인 유효 11/28 14:00까지 (6일 남음)" from the token's own expiry. */
+  /** " · Login valid until 11/28 14:00 (6 days left)" from the token's own expiry. */
   function loginExpiry(p) {
     const exp = p.authExpiresAt;
     if (!exp) return '';
@@ -437,7 +437,7 @@
   /** A settings row labelled by an i18n key (its sub-line from `<key>.sub`, if any). */
   const rowT = (key, control, sub) => row(esc(tr(key)), sub !== undefined ? sub : esc(tr(`${key}.sub`) === `${key}.sub` ? '' : tr(`${key}.sub`)), control);
   const layoutOpts = () => [['taskbar', esc(tr('layout.strip'))], ['floating', esc(tr('layout.card'))]];
-  const dateLocale = () => (I18N.lang === 'ko' ? 'ko-KR' : 'en-US');
+  const dateLocale = () => 'en-US';
 
   function display() {
     const s = ui.previewSettings || S.settings;
@@ -758,10 +758,7 @@
   function general() {
     const s = S.settings;
     let html = pageHead();
-    const sysName = I18N.detect() === 'ko' ? '한국어' : 'English';
-    html += `<h2>${esc(tr('gen.lang.title'))}</h2><div class="card rows">`;
-    html += rowT('gen.lang', seg('language', [['auto', `${esc(tr('gen.lang.auto'))} (${sysName})`], ['ko', '한국어'], ['en', 'English']], s.language || 'auto'));
-    html += `</div><h2>${esc(tr('gen.start'))}</h2><div class="card rows">`;
+    html += `<h2>${esc(tr('gen.start'))}</h2><div class="card rows">`;
     html += rowT('gen.autostart', sw('data-set="launchAtLogin"', s.launchAtLogin));
     html += `</div><h2>${esc(tr('gen.poll'))}</h2><div class="card rows">`;
     html += rowT('gen.logs', `<input class="inp num" type="number" min="5" max="600" data-set="pollLogsSec" value="${s.pollLogsSec}"/>`);
@@ -867,7 +864,7 @@
       if (u.version && r.version === `v${u.version}`) continue;
       const isCur = r.version === cur;
       html +=
-        `<section class="rel${isCur ? ' cur' : ''}"><div class="rh"><b>${esc(r.version === '다음 버전' ? tr('notes.next') : r.version)}</b>${isCur ? `<span class="tag">${esc(tr('notes.current'))}</span>` : ''}` +
+        `<section class="rel${isCur ? ' cur' : ''}"><div class="rh"><b>${esc(r.version === 'Next version' ? tr('notes.next') : r.version)}</b>${isCur ? `<span class="tag">${esc(tr('notes.current'))}</span>` : ''}` +
         `<span class="sp"></span><span class="date">${esc(r.date)}</span></div>${list(r.items)}</section>`;
     }
     $('#notes-body').innerHTML = html || `<div class="empty">${esc(tr('notes.empty'))}</div>`;
@@ -974,7 +971,7 @@
           const path = await api.exportCsv();
           toast(tr('toast.exported', { p: path }));
         } catch (err) {
-          toast(tr('toast.exportFail', { e: I18N.apiError(String(err)) }));
+          toast(tr('toast.exportFail', { e: String(err) }));
         }
         break;
       case 'open-data':
@@ -1046,7 +1043,7 @@
           await api.setupConnect(id);
           toast(tr('toast.connectStart'));
         } catch (err) {
-          toast(tr('toast.connectFail', { e: I18N.apiError(String(err)) }));
+          toast(tr('toast.connectFail', { e: String(err) }));
         }
         break;
       case 'agy-pick':
@@ -1059,7 +1056,7 @@
             api.refresh();
           }
         } catch (err) {
-          toast(tr('toast.agyFail', { e: I18N.apiError(String(err)) }));
+          toast(tr('toast.agyFail', { e: String(err) }));
         }
         break;
       case 'qwen-pick': {
@@ -1309,10 +1306,8 @@
     else updateStatus();
   });
   api.on('settings', (s) => {
-    const langChanged = (s.language || 'auto') !== (S.settings.language || 'auto');
     S.settings = s;
     ui.previewSettings = null;
-    if (langChanged) applyLang();
     paintPeriod();
     if (!typing() && !ui.recording) render();
   });

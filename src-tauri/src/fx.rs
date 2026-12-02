@@ -45,7 +45,7 @@ fn fetch() -> Result<f64, String> {
     v.pointer("/rates/KRW")
         .and_then(|r| r.as_f64())
         .filter(|r| r.is_finite() && *r > 100.0 && *r < 100_000.0)
-        .ok_or_else(|| "환율 응답에 KRW가 없어요".to_string())
+        .ok_or_else(|| "The exchange-rate response has no KRW".to_string())
 }
 
 pub fn spawn(app: AppHandle) {

@@ -20,11 +20,10 @@ pub fn register(app: &AppHandle) {
     let gs = app.global_shortcut();
     let _ = gs.unregister_all();
     let mut errors = vec![];
-    let l = |ko, english| crate::i18n::pick(crate::i18n::en(app), ko, english);
     for (accel, label) in [
-        (&s.hotkey_mode, l("레이아웃 전환", "Switch layout")),
-        (&s.hotkey_visible, l("위젯 표시/숨기기", "Show/hide widget")),
-        (&s.hotkey_dashboard, l("대시보드", "Dashboard")),
+        (&s.hotkey_mode, "Switch layout"),
+        (&s.hotkey_visible, "Show/hide widget"),
+        (&s.hotkey_dashboard, "Dashboard"),
     ] {
         let accel = accel.trim();
         if accel.is_empty() {

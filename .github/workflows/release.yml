@@ -34,7 +34,7 @@ jobs:
           KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           if [ -z "$KEY" ]; then
-            echo "::warning::TAURI_SIGNING_PRIVATE_KEY secret is not set, so no release is published (README: 자동 업데이트)"
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY secret is not set, so no release is published (README: auto-update)"
             echo "ok=false" >> "$GITHUB_OUTPUT"
           else
             echo "ok=true" >> "$GITHUB_OUTPUT"

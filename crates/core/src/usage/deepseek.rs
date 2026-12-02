@@ -125,18 +125,18 @@ impl Provider for DeepSeek {
             // the error text of the HTTP client names the URL, never the headers
             Err(e) => {
                 ctx.state.api_error = Some(format!(
-                    "연결 실패: {}",
+                    "Connection failed: {}",
                     e.chars().take(120).collect::<String>()
                 ))
             }
             Ok(r) if r.status == 429 => {
-                ctx.state.api_error = Some("요청이 너무 많습니다 (잠시 후 재시도)".into());
+                ctx.state.api_error = Some("Too many requests (retrying shortly)".into());
                 ctx.backoff = true;
             }
             Ok(r) if r.status == 401 || r.status == 403 => {
-                ctx.state.api_error = Some(format!("API 키가 올바르지 않습니다 ({})", r.status));
+                ctx.state.api_error = Some(format!("The API key is not valid ({})", r.status));
             }
-            Ok(r) if !r.ok() => ctx.state.api_error = Some(format!("잔액 API 오류 ({})", r.status)),
+            Ok(r) if !r.ok() => ctx.state.api_error = Some(format!("Balance API error ({})", r.status)),
             Ok(r) => match r.json.as_ref().map(|j| parse_balance(j, now)) {
                 Some(Ok(b)) => {
                     ctx.state.api_error = None;
@@ -144,7 +144,7 @@ impl Provider for DeepSeek {
                     ctx.state.balance = Some(b);
                 }
                 Some(Err(e)) => ctx.state.api_error = Some(e),
-                None => ctx.state.api_error = Some("잔액 API 오류 (응답 형식)".into()),
+                None => ctx.state.api_error = Some("Balance API error (unexpected response)".into()),
             },
         }
     }
@@ -167,21 +167,21 @@ fn amount(v: Option<&Value>) -> Option<f64> {
 /// A balance response body as text (malformed JSON is an error, not a panic).
 pub fn parse_balance_body(body: &str, now: i64) -> Result<Balance, String> {
     let json: Value =
-        serde_json::from_str(body).map_err(|_| "잔액 API 오류 (응답 형식)".to_string())?;
+        serde_json::from_str(body).map_err(|_| "Balance API error (unexpected response)".to_string())?;
     parse_balance(&json, now)
 }
 
 /// Read one balance response (body of an HTTP 200).
 pub fn parse_balance(json: &Value, now: i64) -> Result<Balance, String> {
     let Some(obj) = json.as_object() else {
-        return Err("잔액 API 오류 (응답 형식)".into());
+        return Err("Balance API error (unexpected response)".into());
     };
     let list = obj.get("balance_infos");
     if list.is_some_and(|l| !l.is_array() && !l.is_null()) {
-        return Err("잔액 API 오류 (응답 형식)".into());
+        return Err("Balance API error (unexpected response)".into());
     }
     if !obj.contains_key("is_available") && list.is_none() {
-        return Err("응답에 잔액 정보가 없습니다".into());
+        return Err("The response had no balance".into());
     }
     let mut infos: Vec<BalanceInfo> = vec![];
     for b in list.and_then(|l| l.as_array()).into_iter().flatten() {

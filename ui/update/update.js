@@ -1,4 +1,4 @@
-/* "새 버전이 나왔어요": the new version's patch notes with 지금 업데이트 / 나중에.
+/* "A new version is available": the new version's patch notes with Update now / Later.
  * Opened by the updater (src-tauri/src/updater.rs); the notes are the release body. */
 (async function () {
   'use strict';
@@ -12,7 +12,7 @@
 
   const S = await api.init();
   function applySettings(s) {
-    I18N.setLang(s.language);
+    I18N.setLang();
     I18N.applyDom();
     document.title = tr('uw.title');
     window.AM_THEME.apply(s);

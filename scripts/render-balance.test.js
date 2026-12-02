@@ -31,7 +31,7 @@ const deepseek = (balance) => ({
 /** The rendered widget without SVG markup (logos and icons). */
 const widget = (mode, p) => R.widget({ mode, usage: { providers: [p] }, settings, now }).replace(/<svg[\s\S]*?<\/svg>/g, '');
 
-for (const lang of ['ko', 'en']) {
+for (const lang of ['en']) {
   test(`${lang}: {"is_available": false, "balance_infos": []} reads as unavailable, not pending`, () => {
     I18N.setLang(lang);
     // as the app sends it: an unavailable account, nothing in any currency, the warning on

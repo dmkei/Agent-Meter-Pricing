@@ -200,9 +200,9 @@ fn errors_keep_the_last_balance_and_never_show_the_key() {
             "401",
         ),
         (500, "oops", "500"),
-        (200, "<html>", "응답 형식"),
-        (200, r#"{"unexpected":true}"#, "잔액"),
-        (0, "", "연결 실패"),
+        (200, "<html>", "unexpected response"),
+        (200, r#"{"unexpected":true}"#, "balance"),
+        (0, "", "Connection failed"),
     ];
     for (i, (status, body, want)) in cases.iter().enumerate() {
         *r.reply.lock().unwrap() = (*status, body.to_string());
@@ -228,7 +228,7 @@ fn errors_keep_the_last_balance_and_never_show_the_key() {
     assert!(snap(&r.svc, &s, now + 10 * MIN)
         .api_error
         .unwrap()
-        .contains("요청이 너무 많습니다"));
+        .contains("Too many requests"));
 }
 
 #[test]

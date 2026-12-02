@@ -54,10 +54,10 @@
   // Costs are kept in USD; the display currency and won rate come from the settings.
   const DEFAULT_KRW = 1400; // only until the first rate is fetched
   const money = { currency: 'usd', rate: DEFAULT_KRW, rateSource: 'default', at: null };
-  /** "auto" (the default): both currencies in Korean, dollars in English. */
+  /** "auto" (the default): dollars. */
   function currencyOf(settings) {
     const c = (settings && settings.currency) || 'auto';
-    if (c === 'auto') return I18N.lang === 'ko' ? 'both' : 'usd';
+    if (c === 'auto') return 'usd';
     return c;
   }
   /** settings.currency / settings.krwRate (0 = fetched) + fx = { krw, at } from the app. */
@@ -78,18 +78,13 @@
     const w = v * money.rate;
     if (w === 0) return '₩0';
     if (w < 1) return '<₩1';
-    return `₩${Math.round(w).toLocaleString('ko-KR')}`;
+    return `₩${Math.round(w).toLocaleString('en-US')}`;
   }
-  /** Compact won: 만/억 in Korean, K/M elsewhere. */
+  /** Compact won: K / M. */
   function fmtKrwShort(v) {
     const w = v * money.rate;
-    if (I18N.lang === 'ko') {
-      if (w >= 1e8) return `₩${(w / 1e8).toFixed(w >= 1e9 ? 0 : 1)}억`;
-      if (w >= 1e4) return `₩${(w / 1e4).toFixed(w >= 1e5 ? 0 : 1)}만`;
-    } else {
-      if (w >= 1e6) return `₩${(w / 1e6).toFixed(w >= 1e7 ? 0 : 1)}M`;
-      if (w >= 1e4) return `₩${Math.round(w / 1e3)}K`;
-    }
+    if (w >= 1e6) return `₩${(w / 1e6).toFixed(w >= 1e7 ? 0 : 1)}M`;
+    if (w >= 1e4) return `₩${Math.round(w / 1e3)}K`;
     return fmtKrw(v);
   }
   /** Compact form for chart axes: one currency. */
@@ -123,7 +118,7 @@
     return `${r}%`;
   }
 
-  /** "2시간 13분" / "2h 13m", "3일 4시간" / "3d 4h", "45분" / "45m" */
+  /** "2h 13m", "3d 4h", "45m" */
   function fmtLeft(ms) {
     if (ms == null) return '';
     if (ms <= 0) return tr('time.soon');
@@ -203,7 +198,7 @@
     return !!(p && p.tokens && p.tokens.lastEventAt && now - p.tokens.lastEventAt < 2 * MIN);
   }
 
-  /** "공식 API" / "Official API" … for a limit source. */
+  /** "Official API" … for a limit source. */
   function sourceLabel(src) {
     return src && src !== 'none' ? tr(`source.${src}`) : '';
   }

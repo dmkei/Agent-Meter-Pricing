@@ -185,12 +185,12 @@ impl Provider for Codex {
             .filter_map(|b| serde_json::from_slice::<Value>(&b).ok())
             .next();
         let Some(auth) = auth else {
-            ctx.state.api_error = Some("Codex 로그인 정보를 찾을 수 없습니다".into());
+            ctx.state.api_error = Some("Codex login not found".into());
             return;
         };
         let Some(token) = str_of(auth.pointer("/tokens/access_token")) else {
             ctx.state.api_error = Some(
-                "API 키로 로그인돼 있어 플랜 한도가 없어요 (ChatGPT 계정으로 로그인하면 보여요)"
+                "Logged in with an API key, so there are no plan limits (log in with a ChatGPT account to see them)"
                     .into(),
             );
             return;
@@ -198,7 +198,7 @@ impl Provider for Codex {
         ctx.state.auth_expires_at = jwt_expiry(token);
         if ctx.state.auth_expires_at.is_some_and(|e| e < now) {
             ctx.state.api_error = Some(
-                "로그인 만료 — Codex를 한 번 실행하면 갱신됩니다 (그동안 로그 값 사용)".into(),
+                "Login expired. Run Codex once to renew it (using log values meanwhile)".into(),
             );
             return;
         }
@@ -213,24 +213,24 @@ impl Provider for Codex {
         match fetch_json(ctx.http, "GET", USAGE_URL, &headers, None) {
             Err(e) => {
                 ctx.state.api_error = Some(format!(
-                    "연결 실패: {}",
+                    "Connection failed: {}",
                     e.chars().take(120).collect::<String>()
                 ))
             }
             Ok(r) if r.status == 429 => {
-                ctx.state.api_error = Some("요청이 너무 많습니다 (잠시 후 재시도)".into());
+                ctx.state.api_error = Some("Too many requests (retrying shortly)".into());
                 ctx.backoff = true;
             }
             Ok(r) if r.status == 401 || r.status == 403 => {
                 ctx.state.api_error = Some(
-                    "로그인 만료 — Codex를 한 번 실행하면 갱신됩니다 (그동안 로그 값 사용)".into(),
+                    "Login expired. Run Codex once to renew it (using log values meanwhile)".into(),
                 );
             }
             Ok(r) => match (r.ok(), r.json) {
                 (true, Some(j)) => {
                     let windows = parse_usage_api(&j, now);
                     if windows.is_empty() {
-                        ctx.state.api_error = Some("사용량 응답에 한도가 없어요".into());
+                        ctx.state.api_error = Some("The usage response had no limits".into());
                         return;
                     }
                     ctx.state.api_error = None;
@@ -244,7 +244,7 @@ impl Provider for Codex {
                     // the account-wide reading settles any held contradiction
                     self.held.clear();
                 }
-                _ => ctx.state.api_error = Some(format!("사용량 API 오류 ({})", r.status)),
+                _ => ctx.state.api_error = Some(format!("Usage API error ({})", r.status)),
             },
         }
     }

@@ -276,7 +276,7 @@ pub fn open_dashboard(app: &AppHandle, page: Option<String>) {
     }
 }
 
-/// The "새 버전이 나왔어요" window (patch notes + 지금 업데이트 / 나중에).
+/// The "A new version is available" window (patch notes + Update now / Later).
 /// Called from the updater thread, never from a synchronous command.
 pub fn open_update(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(UPDATE) {
@@ -290,11 +290,7 @@ pub fn open_update(app: &AppHandle) {
         return;
     }
     let res = WebviewWindowBuilder::new(app, UPDATE, WebviewUrl::App("update/index.html".into()))
-        .title(crate::i18n::pick(
-            crate::i18n::en(app),
-            "AgentMeter 업데이트",
-            "AgentMeter update",
-        ))
+        .title("AgentMeter update")
         .inner_size(440.0, 460.0)
         .resizable(false)
         .maximizable(false)

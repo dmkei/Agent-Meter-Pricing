@@ -4,6 +4,8 @@
 
 # Agent Meter + Pricing
 
+**English** | [Українська](README.uk.md)
+
 > A fork of [AgentMeter](https://github.com/cheapbutsimilar/Agent-Meter) (MIT) that adds a price-per-token table, task-to-model notes and an optional usage recap. No prebuilt releases yet: [build from source](#build-from-source). The download links below point to the original project, which does not include these additions.
 
 Live usage limits for **Claude Code · Codex · Gemini CLI · Antigravity · Grok · MiniMax · Z.AI · Qwen · DeepSeek**,<br>
@@ -16,8 +18,6 @@ right in your Windows taskbar, your Mac menu bar or on your desktop.
 ![Installer 2.3 MB](https://img.shields.io/badge/installer-2.3%20MB-2B2B2B?style=flat-square)
 ![100% local](https://img.shields.io/badge/100%25%20local-zero%20telemetry-2B2B2B?style=flat-square)
 [![MIT](https://img.shields.io/badge/license-MIT-2B2B2B?style=flat-square)](LICENSE)
-
-**English** | [한국어](README.ko.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
 [**Download**](https://github.com/cheapbutsimilar/Agent-Meter/releases/latest) &nbsp;·&nbsp;
 [Features](#features) &nbsp;·&nbsp;
@@ -57,7 +57,6 @@ have cost at API prices.
 | **Quiet alerts** | Notifies at thresholds (80% and 95% by default), on resets, and only when a limit will run out within the hour. Each alert fires once per window, even across restarts. |
 | **One-click connect** | Missing CLI or login? One button opens a terminal that installs the CLI and runs its login, and AgentMeter picks it up when you're done. |
 | **Update prompts** | When a new version ships you see what's new and choose *Update now* or *Later*. Past patch notes are always one click away in Settings. |
-| **English and Korean** | Follows your system language. Switch any time in Settings → General → Language. |
 
 ## Widget
 
@@ -146,7 +145,7 @@ whether AgentMeter may use it: choose **Always Allow**. Antigravity CLI collecti
 
 When a new version ships, a window shows **what's new** with *Update now / Later*. AgentMeter checks 20 seconds
 after start and every 3 hours. You can also check now, read the patch notes, or switch to silent installs in
-Dashboard → General → Updates. The full history is in [CHANGELOG.md](CHANGELOG.md) (Korean).
+Dashboard → General → Updates. Patch notes are in [CHANGELOG.md](CHANGELOG.md).
 
 > Released for Windows 10 and 11 (x64) and macOS 11+ (Apple Silicon and Intel). The WebView2 runtime Windows
 > needs ships with Windows. Linux can [build from source](#build-from-source); taskbar docking is Windows-only.
@@ -268,10 +267,9 @@ A Rust + [Tauri 2](https://tauri.app) app. The UI is plain HTML, CSS and JS with
 | **Run the real app** with your own usage | `dev.bat` | `cargo tauri dev` |
 | **Release build**: `agentmeter.exe` + installer | `build.bat` | `cargo tauri build` |
 | Tests | | `cargo test --workspace` |
-| Regenerate README images ([Playwright](https://playwright.dev); the Pretendard font is recommended) | | `npm run screenshots` |
+| Regenerate README images ([Playwright](https://playwright.dev)) | | `npm run screenshots` |
 
-The browser preview (`http://localhost:1420`) reloads as you save files under `ui/`. Append `?lang=en` or
-`?lang=ko` to a page URL to pick the language. The dev app rebuilds and restarts when Rust code changes.
+The browser preview (`http://localhost:1420`) reloads as you save files under `ui/`. The dev app rebuilds and restarts when Rust code changes.
 
 ### Build from source
 
@@ -301,14 +299,13 @@ src-tauri/         windows, multi-monitor, taskbar docking, shortcuts, tray gaug
 ui/widget/         the widget window
 ui/dashboard/      the dashboard
 ui/update/         the "new version" window
-ui/shared/         i18n.js (Korean/English), tokens.css, theme.js, render.js (widget renderer), util.js, logos.js
+ui/shared/         i18n.js (UI text), tokens.css, theme.js, render.js (widget renderer), util.js, logos.js
 crates/devserver/  the browser preview server
 scripts/           mock-api.js (demo data), preview.js (README images), release-notes.js, make-icons.py
 docs/screenshots/  README images; demo-gif.js (demo GIF) and strip-duo.js render them from the real widget UI (reproductions, not recordings)
 ```
 
-See [docs/HANDOFF.md](docs/HANDOFF.md) for building another app on the same design and shell, and
-[docs/RELEASING.md](docs/RELEASING.md) for the release and update-signing setup.
+See [docs/RELEASING.md](docs/RELEASING.md) for the release and update-signing setup.
 </details>
 
 ## Roadmap

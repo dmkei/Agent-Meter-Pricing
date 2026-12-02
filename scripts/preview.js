@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* README images in Korean (docs/screenshots) and English (docs/screenshots/en), rendered
+/* README images (docs/screenshots/en), rendered
  * from the real UI with demo data (scripts/mock-api.js):
  *   hero.png          dashboard + card widget + docked strip on a desktop
  *   widget-card.png   the card layout          widget-strip.png  the strip on a taskbar
@@ -16,7 +16,7 @@ let chromium;
 try {
   ({ chromium } = require('playwright'));
 } catch {
-  console.error('playwright 가 필요합니다: npm i -D playwright && npx playwright install chromium');
+  console.error('playwright is required: npm i -D playwright && npx playwright install chromium');
   process.exit(1);
 }
 
@@ -62,15 +62,10 @@ const SIZE_JS = `
     f.dataset.ready = '1';
   });`;
 
-const page = (body, css = '', lang = 'ko') => `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><style>${BASE_CSS}${css}</style></head><body>${body}<script>${SIZE_JS}</script></body></html>`;
+const page = (body, css = '', lang = 'en') => `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><style>${BASE_CSS}${css}</style></head><body>${body}<script>${SIZE_JS}</script></body></html>`;
 
 // Scene text per language (the UI inside the frames follows ?lang=).
 const TEXT = {
-  ko: {
-    tagline: 'AI 코딩 에이전트 사용량 모니터',
-    clock: '오후 3:42<br/>2026-11-23',
-    themes: ['AgentMeter · 다크', '노르딕 · 라이트', '미드나잇 · 다크', '로즈 · 라이트'],
-  },
   en: {
     tagline: 'Usage monitor for AI coding agents',
     clock: '3:42 PM<br/>11/23/2026',
@@ -144,8 +139,8 @@ function stages(lang) {
   return out;
 }
 
-// Korean images in docs/screenshots, English ones in docs/screenshots/en
-const LANGS = { ko: '', en: 'en' };
+// Images go to docs/screenshots/en
+const LANGS = { en: 'en' };
 const STAGES = {};
 for (const lang of Object.keys(LANGS)) {
   for (const [name, html] of Object.entries(stages(lang))) STAGES[`/__stage/${lang}/${name}`] = html;

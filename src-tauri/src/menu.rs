@@ -36,32 +36,30 @@ fn hotkey_hint(accel: &str) -> String {
 
 pub fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let s = app.state::<AppState>().settings();
-    let en = crate::i18n::en(app);
-    let l = |ko, english| crate::i18n::pick(en, ko, english);
     let mut b = MenuBuilder::new(app)
         .item(&item(
             app,
             "page:overview",
-            l("대시보드 열기", "Open dashboard"),
+            "Open dashboard",
         )?)
         .separator()
         .item(&check(
             app,
             "mode:taskbar",
-            l("가로형", "Strip"),
+            "Strip",
             s.is_strip(),
         )?)
         .item(&check(
             app,
             "mode:floating",
-            l("카드형", "Card"),
+            "Card",
             !s.is_strip(),
         )?);
     if s.is_strip() && CAN_DOCK {
         b = b.item(&check(
             app,
             "toggle:docked",
-            l("작업표시줄에 붙이기", "Dock to taskbar"),
+            "Dock to taskbar",
             s.docked,
         )?);
     }
@@ -69,30 +67,28 @@ pub fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&check(
             app,
             "toggle:widgetVisible",
-            l("위젯 표시", "Show widget"),
+            "Show widget",
             s.widget_visible,
         )?)
         .separator()
-        .item(&item(app, "refresh", l("지금 새로고침", "Refresh now"))?)
-        .item(&item(app, "quit", l("종료", "Quit"))?)
+        .item(&item(app, "refresh", "Refresh now")?)
+        .item(&item(app, "quit", "Quit")?)
         .build()
 }
 
 pub fn widget_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let s = app.state::<AppState>().settings();
-    let en = crate::i18n::en(app);
-    let l = |ko, english| crate::i18n::pick(en, ko, english);
     let mode_label = if s.is_strip() {
-        l("카드형으로 전환", "Switch to card")
+        "Switch to card"
     } else {
-        l("가로형으로 전환", "Switch to strip")
+        "Switch to strip"
     };
     let mut b = MenuBuilder::new(app)
-        .item(&item(app, "page:overview", l("대시보드", "Dashboard"))?)
+        .item(&item(app, "page:overview", "Dashboard")?)
         .item(&item(
             app,
             "page:display",
-            l("표시 설정", "Widget settings"),
+            "Widget settings",
         )?)
         .separator()
         .item(&item(
@@ -103,14 +99,14 @@ pub fn widget_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&check(
             app,
             "toggle:lockPosition",
-            l("위치 고정", "Lock position"),
+            "Lock position",
             s.lock_position,
         )?);
     if s.is_strip() && CAN_DOCK {
         b = b.item(&check(
             app,
             "toggle:docked",
-            l("작업표시줄에 붙이기", "Dock to taskbar"),
+            "Dock to taskbar",
             s.docked,
         )?);
     }
@@ -118,28 +114,28 @@ pub fn widget_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         b = b.item(&check(
             app,
             "toggle:alwaysOnTop",
-            l("항상 위에", "Always on top"),
+            "Always on top",
             s.always_on_top,
         )?);
     }
     b.item(&check(
         app,
         "value:remaining",
-        l("남은 양으로 표시", "Show remaining"),
+        "Show remaining",
         s.value_mode == "remaining",
     )?)
-    .item(&item(app, "refresh", l("지금 새로고침", "Refresh now"))?)
+    .item(&item(app, "refresh", "Refresh now")?)
     .separator()
     .item(&item(
         app,
         "hide",
         &format!(
             "{}{}",
-            l("위젯 숨기기", "Hide widget"),
+            "Hide widget",
             hotkey_hint(&s.hotkey_visible)
         ),
     )?)
-    .item(&item(app, "quit", l("종료", "Quit"))?)
+    .item(&item(app, "quit", "Quit")?)
     .build()
 }
 

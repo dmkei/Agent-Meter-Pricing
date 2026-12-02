@@ -65,7 +65,7 @@ test('stale, missing, future and elapsed reset data clears windows', () => {
 
 test('capture/query processes work with spaces and Unicode; invalid cache clears results', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentmeter-test-'));
-  const file = path.join(dir, '한글 space', 'quota.json');
+  const file = path.join(dir, 'Ünï space', 'quota.json');
   const script = fileURLToPath(new URL('./antigravity-bridge.mjs', import.meta.url));
   try {
     const captured = spawnSync(process.execPath, [script, 'capture', file], {

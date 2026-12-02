@@ -46,7 +46,7 @@ impl Handle {
 fn pipe() -> Result<(Handle, Handle), &'static str> {
     let (mut r, mut w) = (null_mut(), null_mut());
     if unsafe { CreatePipe(&mut r, &mut w, null(), 0) } == 0 {
-        return Err("가상 터미널 파이프 생성 실패");
+        return Err("Couldn't create the terminal pipe");
     }
     Ok((Handle(r), Handle(w)))
 }
@@ -107,7 +107,7 @@ pub(crate) fn verify_google(exe: &Path) -> Result<(), &'static str> {
         if valid && google {
             Ok(())
         } else {
-            Err("공식 Google LLC 서명이 유효한 agy.exe를 지정하세요")
+            Err("Choose an agy.exe with a valid Google LLC signature")
         }
     }
 }
@@ -117,7 +117,7 @@ fn restrict_directory(dir: &Path) -> Result<(), &'static str> {
     unsafe {
         let mut token = null_mut();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) == 0 {
-            return Err("Windows 사용자 권한 확인 실패");
+            return Err("Couldn't verify Windows user permissions");
         }
         let token = Handle(token);
         let mut bytes = 0;
@@ -131,12 +131,12 @@ fn restrict_directory(dir: &Path) -> Result<(), &'static str> {
             &mut bytes,
         ) == 0
         {
-            return Err("Windows 사용자 권한 확인 실패");
+            return Err("Couldn't verify Windows user permissions");
         }
         let user = &*(buffer.as_ptr() as *const TOKEN_USER);
         let mut sid = null_mut();
         if ConvertSidToStringSidW(user.User.Sid, &mut sid) == 0 {
-            return Err("Windows SID 확인 실패");
+            return Err("Couldn't verify the Windows SID");
         }
         let mut len = 0;
         while *sid.add(len) != 0 {
@@ -155,7 +155,7 @@ fn restrict_directory(dir: &Path) -> Result<(), &'static str> {
             null_mut(),
         ) == 0
         {
-            return Err("로컬 저장 폴더 ACL 생성 실패");
+            return Err("Couldn't create the local folder ACL");
         }
         let ok = SetFileSecurityW(
             wide(dir).as_ptr(),
@@ -164,7 +164,7 @@ fn restrict_directory(dir: &Path) -> Result<(), &'static str> {
         );
         LocalFree(descriptor as _);
         if ok == 0 {
-            Err("로컬 저장 폴더 ACL 적용 실패")
+            Err("Couldn't apply the local folder ACL")
         } else {
             Ok(())
         }
@@ -220,7 +220,7 @@ fn quote_arg(s: &OsStr) -> Vec<u16> {
 }
 
 fn environment(run: &Path) -> Result<Vec<u16>, &'static str> {
-    let root = std::env::var_os("SystemRoot").ok_or("SystemRoot 없음")?;
+    let root = std::env::var_os("SystemRoot").ok_or("SystemRoot is not set")?;
     let system = Path::new(&root).join("System32");
     let mut vars: BTreeMap<&str, OsString> = BTreeMap::new();
     vars.insert("SYSTEMROOT", root.clone());
@@ -228,7 +228,7 @@ fn environment(run: &Path) -> Result<Vec<u16>, &'static str> {
     vars.insert("COMSPEC", system.join("cmd.exe").into_os_string());
     vars.insert(
         "PATH",
-        std::env::join_paths([run, system.as_path()]).map_err(|_| "PATH 생성 실패")?,
+        std::env::join_paths([run, system.as_path()]).map_err(|_| "Couldn't build PATH")?,
     );
     vars.insert("PATHEXT", ".EXE;.COM;.BAT;.CMD".into());
     vars.insert("AGY_CLI_DISABLE_AUTO_UPDATE", "true".into());
@@ -245,7 +245,7 @@ fn environment(run: &Path) -> Result<Vec<u16>, &'static str> {
         ("TMP", "temp"),
     ] {
         let p = run.join(folder);
-        fs::create_dir_all(&p).map_err(|_| "분리 환경 생성 실패")?;
+        fs::create_dir_all(&p).map_err(|_| "Couldn't create the isolated environment")?;
         vars.insert(key, p.into_os_string());
     }
     let mut block = Vec::new();
@@ -273,7 +273,7 @@ fn start(exe: &Path, settings: &Path, run: &Path) -> Result<Session, &'static st
         )
     } < 0
     {
-        return Err("ConPTY 생성 실패: Windows 10 1809 이상이 필요합니다");
+        return Err("Couldn't create a pseudo console: Windows 10 1809 or later is required");
     }
     drop(input_r);
     drop(output_w);
@@ -314,14 +314,14 @@ fn start(exe: &Path, settings: &Path, run: &Path) -> Result<Session, &'static st
                 size_of_val(&limits) as u32,
             ) == 0
         {
-            return Err("프로세스 종료 보호 설정 실패");
+            return Err("Couldn't set process kill protection");
         }
         let mut size = 0;
         InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut size);
         let mut storage = vec![0usize; size.div_ceil(size_of::<usize>())];
         let attrs = storage.as_mut_ptr() as LPPROC_THREAD_ATTRIBUTE_LIST;
         if InitializeProcThreadAttributeList(attrs, 1, 0, &mut size) == 0 {
-            return Err("프로세스 속성 생성 실패");
+            return Err("Couldn't create process attributes");
         }
         let updated = UpdateProcThreadAttribute(
             attrs,
@@ -334,7 +334,7 @@ fn start(exe: &Path, settings: &Path, run: &Path) -> Result<Session, &'static st
         ) != 0;
         if !updated {
             DeleteProcThreadAttributeList(attrs);
-            return Err("ConPTY 프로세스 연결 실패");
+            return Err("Couldn't attach the process to the pseudo console");
         }
         let mut startup: STARTUPINFOEXW = zeroed();
         startup.StartupInfo.cb = size_of_val(&startup) as u32;
@@ -375,17 +375,17 @@ fn start(exe: &Path, settings: &Path, run: &Path) -> Result<Session, &'static st
         );
         DeleteProcThreadAttributeList(attrs);
         if created == 0 {
-            return Err("Antigravity 실행 실패");
+            return Err("Couldn't start Antigravity");
         }
         session.process = Handle(info.hProcess);
         let thread = Handle(info.hThread);
         // Assign the still-suspended child before any code can execute or spawn children.
         if AssignProcessToJobObject(session.job.0, session.process.0) == 0 {
             TerminateProcess(session.process.0, 1);
-            return Err("Antigravity 프로세스 격리 실패");
+            return Err("Couldn't isolate the Antigravity process");
         }
         if ResumeThread(thread.0) == u32::MAX {
-            return Err("Antigravity 시작 실패");
+            return Err("Couldn't start Antigravity");
         }
     }
     Ok(session)
@@ -393,27 +393,27 @@ fn start(exe: &Path, settings: &Path, run: &Path) -> Result<Session, &'static st
 
 pub fn collect(exe: &Path, user_home: &Path) -> Result<Snapshot, &'static str> {
     if !exe.is_absolute() || !exe.is_file() {
-        return Err("agy.exe의 절대 경로를 설정하세요");
+        return Err("Set the absolute path to agy.exe");
     }
     verify_google(exe)?;
-    let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA 없음")?;
+    let local = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
     let root = Path::new(&local).join("AgentMeter/antigravity-native");
-    fs::create_dir_all(&root).map_err(|_| "수집 폴더 생성 실패")?;
+    fs::create_dir_all(&root).map_err(|_| "Couldn't create the collection folder")?;
     restrict_directory(&root)?;
     let run = tempfile::Builder::new()
         .prefix("run-")
         .tempdir_in(&root)
-        .map_err(|_| "임시 폴더 생성 실패")?;
+        .map_err(|_| "Couldn't create the temporary folder")?;
     let result = (|| {
         let workspace = run.path().join("workspace");
-        fs::create_dir(&workspace).map_err(|_| "작업 폴더 생성 실패")?;
+        fs::create_dir(&workspace).map_err(|_| "Couldn't create the work folder")?;
         let onboarding: Value =
             fs::read(user_home.join(".gemini/antigravity-cli/cache/onboarding.json"))
                 .ok()
                 .and_then(|b| serde_json::from_slice(&b).ok())
-                .ok_or("Antigravity CLI에서 먼저 로그인하세요")?;
+                .ok_or("Log in to the Antigravity CLI first")?;
         if onboarding["onboardingComplete"].as_bool() != Some(true) {
-            return Err("Antigravity CLI의 첫 실행 설정을 먼저 완료하세요");
+            return Err("Finish the Antigravity CLI's first-run setup first");
         }
         let mut flags = serde_json::Map::new();
         for key in [
@@ -428,15 +428,15 @@ pub fn collect(exe: &Path, user_home: &Path) -> Result<Snapshot, &'static str> {
         let flag_path = run
             .path()
             .join("home/.gemini/antigravity-cli/cache/onboarding.json");
-        fs::create_dir_all(flag_path.parent().unwrap()).map_err(|_| "설정 폴더 생성 실패")?;
-        fs::write(flag_path, serde_json::to_vec(&flags).unwrap()).map_err(|_| "설정 저장 실패")?;
+        fs::create_dir_all(flag_path.parent().unwrap()).map_err(|_| "Couldn't create the settings folder")?;
+        fs::write(flag_path, serde_json::to_vec(&flags).unwrap()).map_err(|_| "Couldn't save the settings")?;
         // Fixed basename avoids shell quoting and Unicode/space issues. The helper
         // is a hardlink/copy of this signed/built Rust executable, not a script.
-        let own = std::env::current_exe().map_err(|_| "AgentMeter 실행 경로 확인 실패")?;
+        let own = std::env::current_exe().map_err(|_| "Couldn't resolve AgentMeter's own path")?;
         let helper = run.path().join("agentmeter-capture.exe");
         fs::hard_link(&own, &helper)
             .or_else(|_| fs::copy(&own, &helper).map(|_| ()))
-            .map_err(|_| "Rust 수집 모드 준비 실패")?;
+            .map_err(|_| "Couldn't prepare the Rust collection mode")?;
         let settings = json!({
             "agentMode":"", "toolPermission":"strict", "allowNonWorkspaceAccess":false,
             "useG1Credits":false, "trustedWorkspaces":[workspace], "notifications":false,
@@ -447,13 +447,13 @@ pub fn collect(exe: &Path, user_home: &Path) -> Result<Snapshot, &'static str> {
         });
         let settings_path = run.path().join("settings.json");
         fs::write(&settings_path, serde_json::to_vec(&settings).unwrap())
-            .map_err(|_| "설정 저장 실패")?;
+            .map_err(|_| "Couldn't save the settings")?;
         let started = now_ms();
         let session = start(exe, &settings_path, run.path())?;
         let timer = Instant::now();
         while timer.elapsed() < Duration::from_secs(35) {
             if unsafe { WaitForSingleObject(session.process.0, 0) } == WAIT_OBJECT_0 {
-                return Err("Antigravity가 조회 전에 종료되었습니다. 로그인 상태를 확인하세요");
+                return Err("Antigravity exited before reporting limits. Check that you're logged in");
             }
             if let Ok(file) = File::open(run.path().join("quota.json")) {
                 let mut bytes = Vec::new();
@@ -473,11 +473,11 @@ pub fn collect(exe: &Path, user_home: &Path) -> Result<Snapshot, &'static str> {
             }
             thread::sleep(Duration::from_millis(200));
         }
-        Err("Antigravity 한도 조회 시간 초과. CLI에서 로그인 상태를 확인하세요")
+        Err("Timed out reading Antigravity limits. Check the CLI login")
     })();
     // Cleanup failure is visible, not silently ignored.
     if run.close().is_err() {
-        return Err("조회 임시 폴더를 정리하지 못했습니다");
+        return Err("Couldn't clean up the temporary folder");
     }
     result
 }
@@ -488,8 +488,8 @@ mod tests {
     #[test]
     fn quoting_preserves_spaces_unicode_and_backslashes() {
         assert_eq!(
-            String::from_utf16(&quote_arg(OsStr::new("C:\\한글 space\\agy.exe"))).unwrap(),
-            "\"C:\\한글 space\\agy.exe\""
+            String::from_utf16(&quote_arg(OsStr::new("C:\\Ünï space\\agy.exe"))).unwrap(),
+            "\"C:\\Ünï space\\agy.exe\""
         );
         assert_eq!(
             String::from_utf16(&quote_arg(OsStr::new("x\\"))).unwrap(),

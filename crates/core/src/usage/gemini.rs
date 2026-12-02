@@ -94,7 +94,7 @@ impl Provider for Gemini {
             .find(|v| str_of(v.get("access_token")).is_some());
         let Some(creds) = creds else {
             ctx.state.api_error =
-                Some("Gemini CLI 로그인(Google 계정) 정보를 찾을 수 없습니다".into());
+                Some("Gemini CLI login (Google account) not found".into());
             return;
         };
         ctx.state.auth_expires_at = creds
@@ -103,7 +103,7 @@ impl Provider for Gemini {
             .map(|e| e as i64);
         if let Some(exp) = creds.get("expiry_date").and_then(|v| v.as_f64()) {
             if (exp as i64) < now + 30_000 {
-                ctx.state.api_error = Some("토큰 만료 — gemini를 한 번 실행하면 갱신됩니다".into());
+                ctx.state.api_error = Some("Token expired. Run gemini once to renew it".into());
                 return;
             }
         }
@@ -143,14 +143,14 @@ impl Provider for Gemini {
                     Ok(r) => r,
                     Err(e) => {
                         ctx.state.api_error = Some(format!(
-                            "연결 실패: {}",
+                            "Connection failed: {}",
                             e.chars().take(120).collect::<String>()
                         ));
                         return;
                     }
                 };
                 let Some(j) = load.json.as_ref().filter(|_| load.ok()) else {
-                    ctx.state.api_error = Some(format!("Code Assist 연결 실패 ({})", load.status));
+                    ctx.state.api_error = Some(format!("Code Assist connection failed ({})", load.status));
                     return;
                 };
                 let p = j.get("cloudaicompanionProject");
@@ -172,7 +172,7 @@ impl Provider for Gemini {
                     }
                 }
                 let Some(proj) = proj else {
-                    ctx.state.api_error = Some("할당량 조회용 프로젝트를 찾을 수 없습니다".into());
+                    ctx.state.api_error = Some("No project found for the quota lookup".into());
                     return;
                 };
                 ctx.state.project = Some(proj.clone());
@@ -189,12 +189,12 @@ impl Provider for Gemini {
         ) {
             Err(e) => {
                 ctx.state.api_error = Some(format!(
-                    "연결 실패: {}",
+                    "Connection failed: {}",
                     e.chars().take(120).collect::<String>()
                 ))
             }
             Ok(r) if r.status == 429 => {
-                ctx.state.api_error = Some("요청이 너무 많습니다 (잠시 후 재시도)".into());
+                ctx.state.api_error = Some("Too many requests (retrying shortly)".into());
                 ctx.backoff = true;
             }
             Ok(r) => match (r.ok(), r.json) {
@@ -206,7 +206,7 @@ impl Provider for Gemini {
                     }
                     ctx.state.limits = Some(Limits { at: now, windows });
                 }
-                _ => ctx.state.api_error = Some(format!("할당량 API 오류 ({})", r.status)),
+                _ => ctx.state.api_error = Some(format!("Quota API error ({})", r.status)),
             },
         }
     }

@@ -34,11 +34,11 @@ pub fn now_ms() -> i64 {
 /// Whitelist fields before persistence: no email, prompts, paths or tokens.
 pub fn parse_payload(bytes: &[u8], now: i64) -> Result<Snapshot, &'static str> {
     if bytes.len() as u64 > MAX_PAYLOAD {
-        return Err("할당량 응답이 너무 큽니다");
+        return Err("Quota response too large");
     }
-    let v: Value = serde_json::from_slice(bytes).map_err(|_| "잘못된 할당량 JSON")?;
+    let v: Value = serde_json::from_slice(bytes).map_err(|_| "Invalid quota JSON")?;
     if v["product"].as_str() != Some("antigravity") {
-        return Err("Antigravity 응답이 아닙니다");
+        return Err("Not an Antigravity response");
     }
     let mut buckets = Vec::new();
     for id in ["gemini-5h", "gemini-weekly"] {
@@ -146,14 +146,14 @@ pub fn verify(exe: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
         if !exe.is_absolute() || !exe.is_file() {
-            return Err("agy.exe 파일을 찾을 수 없습니다".into());
+            return Err("agy.exe file not found".into());
         }
         windows::verify_google(&resolve(exe)).map_err(String::from)
     }
     #[cfg(not(target_os = "windows"))]
     {
         let _ = exe;
-        Err("Antigravity 수집은 현재 Windows에서만 지원합니다".into())
+        Err("Antigravity collection is Windows-only for now".into())
     }
 }
 
@@ -213,7 +213,7 @@ pub fn collect(exe: &Path, user_home: &Path) -> Result<Snapshot, String> {
     #[cfg(not(target_os = "windows"))]
     {
         let _ = (exe, user_home);
-        Err("Antigravity 수집은 현재 Windows에서만 지원합니다".into())
+        Err("Antigravity collection is Windows-only for now".into())
     }
 }
 
