@@ -776,6 +776,10 @@ input[type='range'] {
 .chart-card .ch b {
   font-size: 14px;
 }
+.chart-card .ch .ch-total {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
 .chart-card .ch span {
   color: var(--text-3);
   font-size: 12px;

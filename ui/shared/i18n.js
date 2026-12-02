@@ -231,6 +231,7 @@
       'an.d14': '14d',
       'an.d30': '30d',
       'an.all': 'All',
+      'an.rangeTotal': 'Total {v}',
       'an.dailyTokens': 'Daily tokens',
       'an.dailyCost': 'Daily API-equivalent cost',
       'an.costNote': 'Estimated at public API prices · not your subscription bill',

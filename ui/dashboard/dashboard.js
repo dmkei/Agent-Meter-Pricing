@@ -291,7 +291,7 @@
     }).join('');
     let html = pageHead(`<button class="btn" data-act="export"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>${esc(tr('an.export'))}</button>`);
     html += `<div class="toolbar">${seg('metric', [['tokens', esc(tr('an.tokens'))], ['cost', esc(tr('an.cost'))]], ui.metric)}${seg('range', [[14, esc(tr('an.d14'))], [30, esc(tr('an.d30'))], ['all', esc(tr('an.all'))]], ui.range)}<span class="sp"></span><div class="chips">${chips}</div></div>`;
-    html += `<div class="card chart-card"><div class="ch"><b>${esc(ui.metric === 'cost' ? tr('an.dailyCost') : tr('an.dailyTokens'))}</b><span>${esc(ui.metric === 'cost' ? tr('an.costNote') : tr('an.tokNote'))}</span></div><div id="daily"></div></div>`;
+    html += `<div class="card chart-card"><div class="ch"><b>${esc(ui.metric === 'cost' ? tr('an.dailyCost') : tr('an.dailyTokens'))}</b><span>${esc(ui.metric === 'cost' ? tr('an.costNote') : tr('an.tokNote'))}</span><b id="daily-total" class="ch-total"></b></div><div id="daily"></div></div>`;
     html += `<h2>${esc(tr('an.heat'))}</h2><div class="card" id="heat"></div>`;
     html += `<div class="grid2 fit-tbl" style="margin-top:14px"><div class="card"><h2 style="margin-top:0">${esc(tr('an.byProject'))}</h2>${breakdownTable('projects')}</div><div class="card"><h2 style="margin-top:0">${esc(tr('an.byModel'))}</h2>${breakdownTable('models')}</div></div>`;
     return html;
@@ -324,13 +324,18 @@
     const val = (d) => (ui.metric === 'cost' ? d.cost : d.w);
     const fmt = (v) => (ui.metric === 'cost' ? U.fmtMoneyShort(v) : U.fmtNum(v));
     const days = [];
+    // every agent's history ends today, but they differ in length: line them up from the right
     for (let i = 0; i < n; i++) {
       const per = list.map((p) => {
-        const h = (p.history || []).slice(-n);
-        return { p, v: h[i] ? val(h[i]) : 0, day: h[i] ? h[i].day : '' };
+        const h = p.history || [];
+        const d = h[h.length - n + i];
+        return { p, v: d ? val(d) : 0, day: d ? d.day : '' };
       });
       days.push({ day: (per.find((x) => x.day) || {}).day || '', per, total: per.reduce((a, x) => a + x.v, 0) });
     }
+    const sumAll = days.reduce((a, d) => a + d.total, 0);
+    const tot = $('#daily-total');
+    if (tot) tot.textContent = tr('an.rangeTotal', { v: fmt(sumAll) });
     const max = niceMax(Math.max(0, ...days.map((d) => d.total)));
     const y = (v) => padT + plotH - (v / max) * plotH;
     let svg = '';
