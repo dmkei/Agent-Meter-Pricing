@@ -1588,3 +1588,7 @@ table.tbl {
   align-items: center;
   gap: 8px;
 }
+
+.rows .row .lb .note-in {
+  width: 100%;
+}

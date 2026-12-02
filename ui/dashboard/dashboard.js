@@ -691,6 +691,31 @@
     return html + `</div>`;
   }
 
+  // ---------------------------------------------------------------- models & tasks
+  const price = (v) => `$${Number(v).toFixed(2)}`;
+
+  function guide() {
+    const s = S.settings;
+    const notes = s.taskNotes || [];
+    let html = pageHead();
+    html += `<h2>${esc(tr('guide.notes'))}</h2><div class="card rows">`;
+    notes.forEach((n, i) => {
+      html += row(
+        `<input class="inp note-in" data-note="${i}.task" value="${esc(n.task)}" maxlength="80" spellcheck="false" aria-label="${esc(tr('guide.task'))}"/>`,
+        '',
+        `<input class="inp" data-note="${i}.model" value="${esc(n.model)}" maxlength="80" spellcheck="false" aria-label="${esc(tr('guide.model'))}"/> <button class="btn sm" data-act="note-del" data-id="${i}">${esc(tr('guide.del'))}</button>`,
+      );
+    });
+    html += `</div><p><button class="btn" data-act="note-add">${esc(tr('guide.add'))}</button></p><div class="tip-line">${esc(tr('guide.notes.sub'))}</div>`;
+    html += `<h2>${esc(tr('guide.rates'))}</h2><div class="card"><table class="tbl"><colgroup><col/><col class="c-num"/><col class="c-num"/><col class="c-num"/></colgroup>`;
+    html += `<thead><tr><th>${esc(tr('guide.col.model'))}</th><th class="r">${esc(tr('guide.col.in'))}</th><th class="r">${esc(tr('guide.col.out'))}</th><th class="r">${esc(tr('guide.col.cache'))}</th></tr></thead><tbody>`;
+    for (const r of S.rates || []) {
+      html += `<tr><td class="nm">${esc(r.model)}</td><td class="r">${price(r.input)}</td><td class="r">${price(r.output)}</td><td class="r">${price(r.cacheRead)}</td></tr>`;
+    }
+    html += `</tbody></table></div><div class="tip-line">${esc(tr('guide.rates.sub'))}</div>`;
+    return html;
+  }
+
   // ---------------------------------------------------------------- alerts & hotkeys
   const HOTKEYS = [
     ['hotkeyMode', 'hk.mode'],
@@ -710,6 +735,8 @@
     );
     html += rowT('al.reset', sw('data-set="notifyReset"', s.notifyReset));
     html += rowT('al.fc', sw('data-set="notifyForecast"', s.notifyForecast));
+    html += rowT('al.sum', seg('summary', [['off', esc(tr('al.sum.off'))], ['daily', esc(tr('al.sum.daily'))], ['weekly', esc(tr('al.sum.weekly'))]], s.summary || 'off'));
+    html += rowT('al.sum.hour', `<input class="inp num" type="number" min="0" max="23" data-set="summaryHour" value="${s.summaryHour ?? 18}"/>`);
     html += rowT('al.tray', sw('data-set="trayGauge"', s.trayGauge));
     html += `</div>`;
     html += `<h2>${esc(tr('al.hotkeys'))}</h2><div class="card rows">`;
@@ -861,7 +888,7 @@
   $('#tb-update').addEventListener('click', () => openNotes());
 
   // ---------------------------------------------------------------- render & events
-  const PAGES = { overview, analytics, display, appearance, agents, alerts, general };
+  const PAGES = { overview, analytics, display, appearance, agents, guide, alerts, general };
 
   function typing() {
     const a = document.activeElement;
@@ -1069,6 +1096,12 @@
         api.hotkeysSuspend(true);
         render();
         break;
+      case 'note-add':
+        await set({ taskNotes: [...(S.settings.taskNotes || []), { task: tr('guide.new'), model: '' }] });
+        break;
+      case 'note-del':
+        await set({ taskNotes: (S.settings.taskNotes || []).filter((_, i) => i !== Number(id)) });
+        break;
       case 'hk-clear':
         await set({ [id]: '' });
         break;
@@ -1109,6 +1142,11 @@
       const done = set({ providers: { [el.dataset.prov]: { [el.dataset.key]: typeof val === 'string' ? val.trim() : val } } });
       // a new key or region is worth asking about right away
       if (['apiKey', 'region'].includes(el.dataset.key)) Promise.resolve(done).then(() => api.refresh());
+    }
+    else if (el.dataset.note != null) {
+      const [i, field] = el.dataset.note.split('.');
+      const next = (S.settings.taskNotes || []).map((n, k) => (k === Number(i) ? { ...n, [field]: el.value } : n));
+      set({ taskNotes: next });
     }
     else if (el.dataset.th != null) {
       const th = (S.settings.alertThresholds || [80, 95]).slice();

@@ -190,7 +190,13 @@
     opacity: 0.92, scale: 1,
     theme: { mode: 'dark', preset: 'agentmeter', accent: '', bg: '', fg: '', font: 'system', uiScale: 1 },
     barWidth: 58, stripHeight: 40, cardWidth: 312, cornerRadius: 10, alwaysOnTop: true, lockPosition: false, taskbarOffset: null, floatingPos: null,
-    notifications: true, alertThresholds: [80, 95], notifyReset: true, notifyForecast: true, moods: true, planFees: {}, trayGauge: true,
+    notifications: true, alertThresholds: [80, 95], notifyReset: true, notifyForecast: true, summary: 'off', summaryHour: 18,
+    taskNotes: [
+      { task: 'Quick edits, renames, boilerplate', model: 'Haiku' },
+      { task: 'Everyday features and bug fixes', model: 'Sonnet' },
+      { task: 'Big refactors, hard debugging, design', model: 'Opus' },
+    ],
+    moods: true, planFees: {}, trayGauge: true,
     launchAtLogin: false, autoUpdate: true, pollLogsSec: 15, pollApiSec: 180,
     providers: {
       claude: provider({}),
@@ -252,6 +258,12 @@
       dataDir: 'C:\\Users\\me\\AppData\\Roaming\\dev.agentmeter.app',
       update,
       fx: { krw: 1432.5, at: now - 3 * HOUR },
+      rates: [
+        { provider: 'claude', model: 'Claude Haiku 5.5', input: 0.1, output: 0.5, cacheRead: 0.01 },
+        { provider: 'claude', model: 'Claude Sonnet 5.5', input: 2, output: 10, cacheRead: 0.1 },
+        { provider: 'claude', model: 'Claude Opus 5.5', input: 4, output: 20, cacheRead: 0.2 },
+        { provider: 'claude', model: 'Claude Fable 5.2', input: 8, output: 40, cacheRead: 0.2 },
+      ],
     }),
     setSettings: async (patch) => {
       settings = merge(JSON.parse(JSON.stringify(settings)), patch);

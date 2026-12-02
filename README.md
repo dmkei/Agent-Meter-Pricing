@@ -2,7 +2,9 @@
 
 <img src="docs/screenshots/en/demo.gif" alt="AgentMeter demo: the strip docked next to the taskbar clock, PageUp switching it to the card and back, limits and the run-out forecast updating (time-lapse)" width="100%">
 
-# AgentMeter
+# Agent Meter + Pricing
+
+> A fork of [AgentMeter](https://github.com/cheapbutsimilar/Agent-Meter) (MIT) that adds a price-per-token table, task-to-model notes and an optional usage recap. No prebuilt releases yet: [build from source](#build-from-source). The download links below point to the original project, which does not include these additions.
 
 Live usage limits for **Claude Code · Codex · Gemini CLI · Antigravity · Grok · MiniMax · Z.AI · Qwen · DeepSeek**,<br>
 right in your Windows taskbar, your Mac menu bar or on your desktop.
@@ -49,6 +51,9 @@ have cost at API prices.
 | **Pace mark** | A mark on each bar shows how much of the limit window has passed. If the bar is ahead of the mark, you're going faster than usual. |
 | **API-equivalent cost** | Estimates today's, 7-day and 30-day cost at public API prices, e.g. `$44.48 today · 7d $272 · 30d $1,016`. Costs are shown in USD, with KRW (₩) or both also available. |
 | **Analytics** | Daily token and cost charts (14 or 30 days), an hour-of-day heatmap, usage by project and model, and CSV export. |
+| **Price per token** | A *Models & tasks* page in the dashboard lists the public price per 1M input, output and cache-read tokens for the main Claude, GPT and Gemini models. It reads the same table the cost estimate uses, so the two never disagree. |
+| **Task-to-model notes** | Your own short list of which model to use for which task (for example *quick edits → Haiku*), editable in the dashboard and stored only on your computer. |
+| **Usage recap** | Optional daily or weekly notification with your API-equivalent spend and busiest model. Off by default; set the hour in Alerts. A sleeping laptop delays a recap but never skips one. |
 | **Quiet alerts** | Notifies at thresholds (80% and 95% by default), on resets, and only when a limit will run out within the hour. Each alert fires once per window, even across restarts. |
 | **One-click connect** | Missing CLI or login? One button opens a terminal that installs the CLI and runs its login, and AgentMeter picks it up when you're done. |
 | **Update prompts** | When a new version ships you see what's new and choose *Update now* or *Later*. Past patch notes are always one click away in Settings. |

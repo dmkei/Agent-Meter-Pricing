@@ -129,9 +129,66 @@ pub fn cost(provider: &str, model: Option<&str>, t: &Tokens) -> Option<f64> {
     )
 }
 
+/// One row of the price-per-token reference shown in the dashboard.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rate {
+    pub provider: &'static str,
+    pub model: &'static str,
+    /// USD per 1M input tokens.
+    pub input: f64,
+    /// USD per 1M output tokens.
+    pub output: f64,
+    /// USD per 1M cache-read tokens.
+    pub cache_read: f64,
+}
+
+/// Models worth comparing at a glance: (provider, label, pattern looked up in the tables).
+/// Prices come from the same tables as the cost estimate, so the two can't disagree.
+const REFERENCE: &[(&str, &str, &str)] = &[
+    ("claude", "Claude Haiku 5.5", "haiku-5-5"),
+    ("claude", "Claude Sonnet 5.5", "sonnet-5-5"),
+    ("claude", "Claude Opus 5.5", "opus-5-5"),
+    ("claude", "Claude Fable 5.2", "fable-5-2"),
+    ("codex", "GPT-5 mini", "gpt-5-mini"),
+    ("codex", "GPT-5", "gpt-5"),
+    ("gemini", "Gemini 3 Flash", "gemini-3-flash"),
+    ("gemini", "Gemini 3 Pro", "gemini-3-pro"),
+];
+
+/// Price-per-1M-token rows for the dashboard, cheapest input first within a provider.
+pub fn reference_rates() -> Vec<Rate> {
+    REFERENCE
+        .iter()
+        .filter_map(|(provider, label, pattern)| {
+            let pr = price(provider, pattern)?;
+            Some(Rate {
+                provider,
+                model: label,
+                input: pr.input,
+                output: pr.output,
+                cache_read: pr.cache_read,
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reference_rates_match_the_cost_tables() {
+        let rates = reference_rates();
+        assert_eq!(rates.len(), REFERENCE.len(), "every row must resolve to a price");
+        let haiku = rates.iter().find(|r| r.model == "Claude Haiku 5.5").unwrap();
+        assert_eq!((haiku.input, haiku.output), (0.10, 0.50));
+        let opus = rates.iter().find(|r| r.model == "Claude Opus 5.5").unwrap();
+        assert_eq!((opus.input, opus.output), (4.0, 20.0));
+        // "gpt-5" must not shadow "gpt-5-mini"
+        let mini = rates.iter().find(|r| r.model == "GPT-5 mini").unwrap();
+        assert_eq!(mini.input, 0.25);
+    }
 
     #[test]
     fn matches_most_specific_model() {

@@ -83,7 +83,48 @@ pub fn spawn_usage(app: AppHandle) {
 
 fn on_usage(app: &AppHandle, snap: Snapshot) {
     check_alerts(app, &snap);
+    check_summary(app, &snap);
     publish(app, snap);
+}
+
+fn summary_memo_path(app: &AppHandle) -> std::path::PathBuf {
+    app.state::<AppState>().data_dir.join("summary-sent.json")
+}
+
+/// The daily / weekly recap. The day of the last one is kept on disk so a restart doesn't
+/// send it twice. Not sent when there was no spend to report; the day is not marked then,
+/// so a later refresh the same day can still send it.
+fn check_summary(app: &AppHandle, snap: &Snapshot) {
+    let st = app.state::<AppState>();
+    let s = st.settings();
+    if !s.notifications || s.summary == "off" {
+        return;
+    }
+    let now = now_ms();
+    let Some(today) = agentmeter_core::time::local_date(now) else {
+        return;
+    };
+    let path = summary_memo_path(app);
+    let last = crate::state::read_json(&path)
+        .and_then(|v| v.get("lastSent").and_then(|d| d.as_str().map(str::to_owned)))
+        .and_then(|d| agentmeter_core::summary::parse_day(&d));
+    if !agentmeter_core::summary::due(
+        &s.summary,
+        s.summary_hour,
+        today,
+        agentmeter_core::time::local_hour(now),
+        last,
+    ) {
+        return;
+    }
+    let totals = agentmeter_core::summary::totals(snap);
+    let Some((title, body)) =
+        agentmeter_core::summary::compose(&s.summary, &totals, crate::i18n::en(app))
+    else {
+        return;
+    };
+    notify(app, &title, &body);
+    crate::state::write_json(&path, &json!({ "lastSent": agentmeter_core::time::day_key(now) }));
 }
 
 /// Hand a snapshot to the windows and the tray.

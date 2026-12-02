@@ -35,6 +35,7 @@ pub fn app_init(app: AppHandle, window: WebviewWindow, st: State<AppState>) -> V
         "dataDir": st.data_dir.to_string_lossy(),
         "update": crate::updater::status(),
         "fx": crate::fx::current(),
+        "rates": agentmeter_core::pricing::reference_rates(),
     })
 }
 

@@ -8,6 +8,7 @@
 
 pub mod pricing;
 pub mod settings;
+pub mod summary;
 pub mod time;
 pub mod usage;
 

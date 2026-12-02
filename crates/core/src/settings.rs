@@ -142,6 +142,41 @@ impl Default for DisplayOptions {
     }
 }
 
+/// A quick note on which model to reach for: "quick edits" -> "Haiku".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TaskNote {
+    pub task: String,
+    pub model: String,
+}
+
+impl Default for TaskNote {
+    fn default() -> Self {
+        Self {
+            task: String::new(),
+            model: String::new(),
+        }
+    }
+}
+
+fn default_task_notes() -> Vec<TaskNote> {
+    [
+        ("Quick edits, renames, boilerplate", "Haiku"),
+        ("Everyday features and bug fixes", "Sonnet"),
+        ("Big refactors, hard debugging, design", "Opus"),
+    ]
+    .into_iter()
+    .map(|(task, model)| TaskNote {
+        task: task.into(),
+        model: model.into(),
+    })
+    .collect()
+}
+
+/// Most notes kept, and the longest text in each field.
+const MAX_TASK_NOTES: usize = 12;
+const MAX_NOTE_CHARS: usize = 80;
+
 /// Colours and font for the dashboard and the widget. Empty colours follow the preset.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -239,6 +274,12 @@ pub struct Settings {
     pub alert_thresholds: Vec<f64>,
     pub notify_reset: bool,
     pub notify_forecast: bool,
+    /// Usage recap notification: "off", "daily" or "weekly".
+    pub summary: String,
+    /// Local hour (0..23) the recap is sent at, or after, if the app was asleep.
+    pub summary_hour: u32,
+    /// Which model to use for which kind of task, shown in the dashboard.
+    pub task_notes: Vec<TaskNote>,
     /// Playful life in the floating card: the chaos encounter when a limit hits 0%, and a
     /// little mood when an agent is clicked. Off leaves the card completely still.
     pub moods: bool,
@@ -302,6 +343,9 @@ impl Default for Settings {
             alert_thresholds: vec![80.0, 95.0],
             notify_reset: true,
             notify_forecast: true,
+            summary: "off".into(),
+            summary_hour: 18,
+            task_notes: default_task_notes(),
             moods: true,
             plan_fees: BTreeMap::new(),
             tray_gauge: true,
@@ -477,6 +521,17 @@ impl Settings {
         self.alert_thresholds
             .sort_by(|a, b| a.partial_cmp(b).unwrap());
         self.alert_thresholds.dedup();
+        if !matches!(self.summary.as_str(), "off" | "daily" | "weekly") {
+            self.summary = "off".into();
+        }
+        self.summary_hour = self.summary_hour.min(23);
+        for n in &mut self.task_notes {
+            n.task = n.task.trim().chars().take(MAX_NOTE_CHARS).collect();
+            n.model = n.model.trim().chars().take(MAX_NOTE_CHARS).collect();
+        }
+        self.task_notes
+            .retain(|n| !n.task.is_empty() || !n.model.is_empty());
+        self.task_notes.truncate(MAX_TASK_NOTES);
         self.plan_fees.retain(|id, fee| {
             PROVIDER_IDS.contains(&id.as_str())
                 && fee.is_finite()
@@ -620,5 +675,37 @@ mod tests {
         assert_eq!(s.stats_period, "week");
         let s = Settings::from_value(Some(json!({ "statsPeriod": "year" })));
         assert_eq!(s.stats_period, "today");
+    }
+    #[test]
+    fn summary_settings_are_validated() {
+        let d = Settings::default();
+        assert_eq!(d.summary, "off", "recaps are opt-in");
+        let s = d.merged(&json!({ "summary": "weekly", "summaryHour": 99 }));
+        assert_eq!(s.summary, "weekly");
+        assert_eq!(s.summary_hour, 23);
+        let s = d.merged(&json!({ "summary": "hourly" }));
+        assert_eq!(s.summary, "off");
+    }
+
+    #[test]
+    fn task_notes_are_trimmed_capped_and_blank_rows_dropped() {
+        assert_eq!(Settings::default().task_notes.len(), 3);
+        let many: Vec<_> = (0..20)
+            .map(|i| json!({ "task": format!("  task {i} "), "model": " Sonnet " }))
+            .collect();
+        let s = Settings::default().merged(&json!({ "taskNotes": many }));
+        assert_eq!(s.task_notes.len(), MAX_TASK_NOTES);
+        assert_eq!(s.task_notes[0].task, "task 0");
+        assert_eq!(s.task_notes[0].model, "Sonnet");
+
+        let long = "x".repeat(500);
+        let s = Settings::default().merged(&json!({
+            "taskNotes": [{ "task": long, "model": "" }, { "task": "  ", "model": " " }]
+        }));
+        assert_eq!(s.task_notes.len(), 1, "blank row dropped");
+        assert_eq!(s.task_notes[0].task.chars().count(), MAX_NOTE_CHARS);
+
+        let cleared = Settings::default().merged(&json!({ "taskNotes": [] }));
+        assert!(cleared.task_notes.is_empty(), "an emptied list stays empty");
     }
 }
