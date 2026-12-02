@@ -171,7 +171,7 @@
   const provider = (o) => Object.assign({ enabled: true, visible: true, hiddenWindows: [], useApi: true, extraPaths: '', budget5h: 0, budgetWeek: 0, command: '' }, o);
   let settings = {
     v: 3, mode: 'floating', docked: true, widgetVisible: true, hotkeyMode: 'PageUp', hotkeyVisible: 'Shift+PageUp', hotkeyDashboard: '',
-    valueMode: 'remaining', statsPeriod: 'today', resetFormat: 'relative', currency: 'auto', krwRate: 0,
+    valueMode: 'remaining', statsPeriod: 'today', resetFormat: 'relative', currency: 'auto', cadRate: 0,
     taskbar: display({}),
     floating: display({ name: true, pace: true, tokens: true, cost: true, system: false, minorWindows: false }),
     opacity: 0.92, scale: 1,
@@ -242,7 +242,7 @@
       hotkeyErrors: [],
       dataDir: 'C:\\Users\\me\\AppData\\Roaming\\dev.agentmeter.app',
       update,
-      fx: { krw: 1432.5, at: now - 3 * HOUR },
+      fx: { cad: 1.3912, at: now - 3 * HOUR },
       rates: [
         { provider: 'claude', model: 'Claude Haiku 5.5', input: 0.1, output: 0.5, cacheRead: 0.01 },
         { provider: 'claude', model: 'Claude Sonnet 5.5', input: 2, output: 10, cacheRead: 0.1 },

@@ -183,7 +183,7 @@ pub struct Theme {
     pub accent: String,
     pub bg: String,
     pub fg: String,
-    /// "system", "pretendard", "malgun", "noto" or "mono".
+    /// "system" or "mono".
     pub font: String,
     /// Dashboard zoom 0.9..1.25.
     pub ui_scale: f64,
@@ -234,11 +234,11 @@ pub struct Settings {
     pub stats_period: String,
     /// "relative" (2h 13m) or "clock" (14:30).
     pub reset_format: String,
-    /// How API-equivalent costs are shown: "usd", "krw", "both", or "auto" (dollars; the
+    /// How API-equivalent costs are shown: "usd", "cad", "both", or "auto" (dollars; the
     /// default for fresh installs).
     pub currency: String,
-    /// Won per dollar; 0 = use the fetched rate.
-    pub krw_rate: f64,
+    /// Canadian dollars per US dollar; 0 = use the fetched rate.
+    pub cad_rate: f64,
     pub taskbar: DisplayOptions,
     pub floating: DisplayOptions,
     /// Widget background opacity 0.3..1.
@@ -315,7 +315,7 @@ impl Default for Settings {
             stats_period: "today".into(),
             reset_format: "relative".into(),
             currency: "auto".into(),
-            krw_rate: 0.0,
+            cad_rate: 0.0,
             taskbar: DisplayOptions::taskbar(),
             floating: DisplayOptions::floating(),
             opacity: 0.92,
@@ -454,11 +454,11 @@ impl Settings {
         if self.reset_format != "relative" && self.reset_format != "clock" {
             self.reset_format = "relative".into();
         }
-        if !matches!(self.currency.as_str(), "usd" | "krw" | "both" | "auto") {
+        if !matches!(self.currency.as_str(), "usd" | "cad" | "both" | "auto") {
             self.currency = "auto".into();
         }
-        if !self.krw_rate.is_finite() || self.krw_rate < 0.0 || self.krw_rate > 100_000.0 {
-            self.krw_rate = 0.0;
+        if !self.cad_rate.is_finite() || self.cad_rate < 0.0 || self.cad_rate > 100.0 {
+            self.cad_rate = 0.0;
         }
         let t = &mut self.theme;
         if !matches!(t.mode.as_str(), "system" | "light" | "dark") {
@@ -472,10 +472,7 @@ impl Settings {
                 c.clear();
             }
         }
-        if !matches!(
-            t.font.as_str(),
-            "system" | "pretendard" | "malgun" | "noto" | "mono"
-        ) {
+        if !matches!(t.font.as_str(), "system" | "mono") {
             t.font = "system".into();
         }
         t.ui_scale = clamp_or(t.ui_scale, 0.9, 1.25, 1.0);
@@ -559,6 +556,11 @@ mod tests {
         );
         let s = Settings::from_value(Some(json!({ "currency": "eur" })));
         assert_eq!(s.currency.as_str(), "auto");
+        // won is gone: an old "krw" choice falls back to dollars
+        let s = Settings::from_value(Some(json!({ "currency": "krw", "krwRate": 1400 })));
+        assert_eq!(s.currency.as_str(), "auto");
+        let s = Settings::from_value(Some(json!({ "currency": "cad", "cadRate": 1.4 })));
+        assert_eq!((s.currency.as_str(), s.cad_rate), ("cad", 1.4));
         assert_eq!(s.hotkey_mode, "PageUp");
         assert!(s.taskbar.system && !s.floating.system);
 

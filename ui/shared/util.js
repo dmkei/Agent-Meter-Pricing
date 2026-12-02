@@ -49,64 +49,52 @@
     return String(Math.round(n));
   }
 
-  // Costs are kept in USD; the display currency and won rate come from the settings.
-  const DEFAULT_KRW = 1400; // only until the first rate is fetched
-  const money = { currency: 'usd', rate: DEFAULT_KRW, rateSource: 'default', at: null };
-  /** "auto" (the default): dollars. */
+  // Costs are kept in USD; the display currency and CAD rate come from the settings.
+  const DEFAULT_CAD = 1.4; // only until the first rate is fetched
+  const money = { currency: 'usd', rate: DEFAULT_CAD, rateSource: 'default', at: null };
+  /** "auto" (the default): US dollars. */
   function currencyOf(settings) {
     const c = (settings && settings.currency) || 'auto';
-    if (c === 'auto') return 'usd';
-    return c;
+    return c === 'cad' || c === 'both' ? c : 'usd';
   }
-  /** settings.currency / settings.krwRate (0 = fetched) + fx = { krw, at } from the app. */
+  /** settings.currency / settings.cadRate (0 = fetched) + fx = { cad, at } from the app. */
   function setMoney(settings, fx) {
     money.currency = currencyOf(settings);
-    const manual = Number(settings && settings.krwRate) || 0;
+    const manual = Number(settings && settings.cadRate) || 0;
     if (manual > 0) Object.assign(money, { rate: manual, rateSource: 'manual', at: null });
-    else if (fx && fx.krw) Object.assign(money, { rate: fx.krw, rateSource: 'auto', at: fx.at });
-    else Object.assign(money, { rate: DEFAULT_KRW, rateSource: 'default', at: null });
+    else if (fx && fx.cad) Object.assign(money, { rate: fx.cad, rateSource: 'auto', at: fx.at });
+    else Object.assign(money, { rate: DEFAULT_CAD, rateSource: 'default', at: null });
   }
-  function fmtUsd(v) {
-    if (v === 0) return '$0';
-    if (v < 0.01) return '<$0.01';
-    if (v < 100) return `$${v.toFixed(2)}`;
-    return `$${Math.round(v).toLocaleString('en-US')}`;
+  /** "$12.30", "<$0.01", "$1,016" with any prefix ("$", "CA$"). */
+  function fmtDollars(v, sym) {
+    if (v === 0) return `${sym}0`;
+    if (v < 0.01) return `<${sym}0.01`;
+    if (v < 100) return `${sym}${v.toFixed(2)}`;
+    return `${sym}${Math.round(v).toLocaleString('en-US')}`;
   }
-  function fmtKrw(v) {
-    const w = v * money.rate;
-    if (w === 0) return '₩0';
-    if (w < 1) return '<₩1';
-    return `₩${Math.round(w).toLocaleString('en-US')}`;
-  }
-  /** Compact won: K / M. */
-  function fmtKrwShort(v) {
-    const w = v * money.rate;
-    if (w >= 1e6) return `₩${(w / 1e6).toFixed(w >= 1e7 ? 0 : 1)}M`;
-    if (w >= 1e4) return `₩${Math.round(w / 1e3)}K`;
-    return fmtKrw(v);
-  }
+  const fmtUsd = (v) => fmtDollars(v, '$');
+  const fmtCad = (v) => fmtDollars(v * money.rate, 'CA$');
   /** Compact form for chart axes: one currency. */
   function fmtMoneyShort(v) {
     v = Number(v) || 0;
-    if (money.currency === 'usd' || money.currency === 'both') return fmtUsd(v);
-    return fmtKrwShort(v);
+    return money.currency === 'cad' ? fmtCad(v) : fmtUsd(v);
   }
-  /** Compact text for summaries: with "both", the compact won amount after the dollars. */
+  /** Compact text for summaries: with "both", the CAD amount after the dollars. */
   function fmtMoneyBrief(v) {
     v = Number(v) || 0;
     if (money.currency !== 'both') return fmtMoneyShort(v);
-    return `${fmtUsd(v)} (${fmtKrwShort(v)})`;
+    return `${fmtUsd(v)} (${fmtCad(v)})`;
   }
-  /** For tight spots: with "both", the won amount goes on a second, smaller line. */
+  /** For tight spots: with "both", the CAD amount goes on a second, smaller line. */
   function fmtMoneyHtml(v) {
     v = Number(v) || 0;
-    if (money.currency === 'both') return `${fmtUsd(v)}<small class="alt-cur">${fmtKrw(v)}</small>`;
+    if (money.currency === 'both') return `${fmtUsd(v)}<small class="alt-cur">${fmtCad(v)}</small>`;
     return fmtMoney(v);
   }
   function fmtMoney(v) {
     v = Number(v) || 0;
-    if (money.currency === 'krw') return fmtKrw(v);
-    if (money.currency === 'both') return `${fmtUsd(v)} · ${fmtKrw(v)}`;
+    if (money.currency === 'cad') return fmtCad(v);
+    if (money.currency === 'both') return `${fmtUsd(v)} · ${fmtCad(v)}`;
     return fmtUsd(v);
   }
 

@@ -749,15 +749,15 @@
     html += rowT('gen.api', `<input class="inp num" type="number" min="60" max="3600" data-set="pollApiSec" value="${s.pollApiSec}"/>`);
     html += `</div><h2>${esc(tr('gen.costs'))}</h2><div class="card rows">`;
     html += rowT('gen.period', seg('statsPeriod', [['today', esc(tr('period.today'))], ['week', esc(tr('period.week'))], ['all', esc(tr('period.all'))]], R.period(S.settings)));
-    html += rowT('gen.currency', seg('currency', [['usd', esc(tr('gen.currency.usd'))], ['krw', esc(tr('gen.currency.krw'))], ['both', esc(tr('gen.currency.both'))]], U.currencyOf(s)));
+    html += rowT('gen.currency', seg('currency', [['usd', esc(tr('gen.currency.usd'))], ['cad', esc(tr('gen.currency.cad'))], ['both', esc(tr('gen.currency.both'))]], U.currencyOf(s)));
     const m = U.money;
     const rateNote =
       m.rateSource === 'manual'
         ? tr('gen.rate.manual')
         : m.rateSource === 'auto'
-          ? tr('gen.rate.auto', { r: Math.round(m.rate).toLocaleString(dateLocale()), t: U.relTime(m.at) })
-          : tr('gen.rate.default', { r: m.rate.toLocaleString(dateLocale()) });
-    html += row(esc(tr('gen.rate')), esc(rateNote + tr('gen.rate.zero')), `<input class="inp num" type="number" min="0" max="100000" step="10" data-set="krwRate" value="${Number(s.krwRate) || 0}" aria-label="${esc(tr('gen.rate.aria'))}"/>`);
+          ? tr('gen.rate.auto', { r: m.rate.toFixed(4), t: U.relTime(m.at) })
+          : tr('gen.rate.default', { r: m.rate.toFixed(2) });
+    html += row(esc(tr('gen.rate')), esc(rateNote + tr('gen.rate.zero')), `<input class="inp num" type="number" min="0" max="100" step="0.01" data-set="cadRate" value="${Number(s.cadRate) || 0}" aria-label="${esc(tr('gen.rate.aria'))}"/>`);
     html += `</div><h2>${esc(tr('gen.data'))}</h2><div class="card rows">`;
     html += row(esc(tr('gen.dataDir')), esc(S.dataDir || ''), `<button class="btn sm" data-act="open-data">${esc(tr('gen.open'))}</button>`);
     html += rowT('gen.export', `<button class="btn sm" data-act="export">${esc(tr('an.export'))}</button>`);

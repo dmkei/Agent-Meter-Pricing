@@ -44,7 +44,7 @@ have cost at API prices.
 | **Official limit %** | Claude 5-hour, weekly and per-model limits (such as Claude Fable), Codex 5-hour and weekly (account-wide), Gemini CLI daily quotas, straight from each service. While an agent is working, limits are re-checked within a minute. MiniMax (M Plan / Token Plan) and Z.AI (GLM Coding Plan) 5-hour and weekly limits come from their official endpoints with the API key you enter. **Qwen Code has no % limit API, so it is tracked by local tokens and cost instead.** DeepSeek is pay-as-you-go: its prepaid balance (total, granted and topped-up, per currency) comes from the official balance API, with an optional low-balance alert. |
 | **Run-out forecast** | Works out when a limit will run out from your recent pace, and shows `▲ runs out in 40m at this pace` when that's before the reset. |
 | **Pace mark** | A mark on each bar shows how much of the limit window has passed. If the bar is ahead of the mark, you're going faster than usual. |
-| **API-equivalent cost** | Estimates today's, 7-day and 30-day cost at public API prices, e.g. `$44.48 today · 7d $272 · 30d $1,016`. Costs are shown in USD, with KRW (₩) or both also available. |
+| **API-equivalent cost** | Estimates today's, 7-day and 30-day cost at public API prices, e.g. `$44.48 today · 7d $272 · 30d $1,016`. Costs are shown in USD, with CAD or both also available. |
 | **Analytics** | Daily token and cost charts (14 or 30 days), an hour-of-day heatmap, usage by project and model, and CSV export. |
 | **Price per token** | A *Models & tasks* page in the dashboard lists the public price per 1M input, output and cache-read tokens for the main Claude, GPT and Gemini models. It reads the same table the cost estimate uses, so the two never disagree. |
 | **Task-to-model notes** | Your own short list of which model to use for which task (for example *quick edits → Haiku*), editable in the dashboard and stored only on your computer. |
@@ -159,7 +159,7 @@ already saved**.
   it the same way Claude Code does and saves it back to the same file. It does this because Claude Code sessions
   inside the Claude desktop app don't refresh that file. Other CLIs' tokens are read-only.
 - The only network requests go to the endpoints in the table, the Claude login refresh (`platform.claude.com`),
-  the exchange rate for KRW display (`open.er-api.com`), and update checks (GitHub Releases).
+  the USD → CAD exchange rate (`open.er-api.com`), and update checks (GitHub Releases).
 - MiniMax, Z.AI and DeepSeek API keys are kept in AgentMeter's settings file on this computer and are only sent to their official endpoints above. The app's windows never receive a key: they only see a masked form such as `sk-…f3a9`, and keys are never logged.
 
 ### Custom command

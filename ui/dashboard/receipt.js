@@ -15,8 +15,8 @@
   const DIM = 'rgba(244, 242, 240, 0.54)';
   const FAINT = 'rgba(244, 242, 240, 0.32)';
   const LINE = 'rgba(255, 255, 255, 0.13)';
-  const FONT = `-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`;
-  const MONO = `'JetBrains Mono', 'Cascadia Mono', 'D2Coding', ui-monospace, Consolas, 'SF Mono', monospace`;
+  const FONT = `-apple-system, BlinkMacSystemFont, system-ui, sans-serif`;
+  const MONO = `'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, monospace`;
   const GITHUB = 'https://github.com/cheapbutsimilar/Agent-Meter';
   const MAX_AGENTS = 4;
   const MAX_MODELS = 4;
@@ -60,7 +60,7 @@
   };
   const usd = (v) =>
     '$' + (Math.abs(v) >= 10000 ? Math.round(v).toLocaleString('en-US') : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-  const krw = (v) => '₩' + Math.round(v * (U.money.rate || 1400)).toLocaleString('en-US');
+  const cad = (v) => 'CA$' + (v * (U.money.rate || 1.4)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   function stats(S, period) {
     const usage = S.usage || { providers: [] };
@@ -250,7 +250,7 @@
     c.fillText(usd(d.cost), W - PAD, y + 30);
     c.fillStyle = DIM;
     c.font = `500 11px ${MONO}`;
-    c.fillText(krw(d.cost), W - PAD, y + 46);
+    c.fillText(cad(d.cost), W - PAD, y + 46);
     c.textAlign = 'left';
     y += 60;
 

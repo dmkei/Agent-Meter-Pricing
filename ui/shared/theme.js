@@ -16,10 +16,7 @@
 
   const FONTS = {
     system: { name: 'System default', css: null },
-    pretendard: { name: 'Pretendard', css: "'Pretendard Variable', Pretendard, 'Malgun Gothic', sans-serif" },
-    malgun: { name: 'Malgun Gothic', css: "'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif" },
-    noto: { name: 'Noto Sans KR', css: "'Noto Sans KR', 'Malgun Gothic', sans-serif" },
-    mono: { name: 'Monospace', css: "'D2Coding', 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace" },
+    mono: { name: 'Monospace', css: "'SF Mono', 'JetBrains Mono', Menlo, monospace" },
   };
 
   const hex2rgb = (h) => {

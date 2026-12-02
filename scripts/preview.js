@@ -5,7 +5,7 @@
  *   widget-card.png   the card layout          widget-strip.png  the strip on a taskbar
  *   themes.png        the card in four themes  dashboard-<page>.png  every dashboard page
  *   node scripts/preview.js [outDir]        (default: docs/screenshots)
- * Requires Playwright with a Chromium build. Pretendard, if installed, is used as in the app. */
+ * Requires Playwright with a Chromium build. */
 'use strict';
 
 const http = require('http');
@@ -36,7 +36,7 @@ const WALLPAPER = `
 const BASE_CSS = `
   * { box-sizing: border-box; }
   html, body { margin: 0; }
-  body { font-family: 'Pretendard Variable', Pretendard, 'Segoe UI', system-ui, sans-serif; color: #f3f3f3;
+  body { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: #f3f3f3;
          background: ${WALLPAPER}; -webkit-font-smoothing: antialiased; }
   iframe { border: 0; display: block; background: transparent; }
   .win { border-radius: 12px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.07); }

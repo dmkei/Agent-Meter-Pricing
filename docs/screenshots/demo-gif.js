@@ -53,7 +53,7 @@ function stage(lang) {
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   html, body { margin: 0; width: ${VIEW.width}px; height: ${VIEW.height}px; overflow: hidden; }
-  body { position: relative; font-family: 'Pretendard Variable', Pretendard, 'Segoe UI', system-ui, sans-serif; color: #f3f3f3;
+  body { position: relative; font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; color: #f3f3f3;
          background: radial-gradient(700px 420px at 0% 0%, #3a2418, transparent 70%), linear-gradient(160deg, #1f2024, #17181b);
          -webkit-font-smoothing: antialiased; }
   iframe { border: 0; display: block; background: transparent; position: absolute; }
