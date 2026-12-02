@@ -231,7 +231,7 @@
         `<div><div class="k">${esc(tr('ov.last7d'))}</div><div class="v">${U.fmtNum(t.week)}</div></div>` +
         `<div><div class="k">${esc(tr('ov.costToday'))}</div><div class="v">${U.fmtMoneyHtml(t.costToday)}</div></div></div>`;
       if (U.hasTokens(p.id) && !U.balanceOnly(p)) html += sparkline(p);
-      const note = [p.apiError, p.commandError, p.scanError].filter(Boolean).map(I18N.apiError).join(' · ');
+      const note = [p.apiError, p.commandError, p.scanError].filter(Boolean).join(' · ');
       const btn = connectBtn(p);
       if (note || btn) html += `<div class="note-row">${note ? `<div class="note">${esc(note)}</div>` : '<span></span>'}${btn}</div>`;
       html += `</div>`;
@@ -598,7 +598,7 @@
         p.tokens.unpricedWeek ? tr('ag.unpriced', { n: U.fmtNum(p.tokens.unpricedWeek) }) : null,
       ].filter(Boolean);
       if (facts.length) html += `<div class="note muted">${esc(facts.join(' · '))}</div>`;
-      const note = [p.apiError, p.commandError, p.scanError].filter(Boolean).map(I18N.apiError).join(' · ');
+      const note = [p.apiError, p.commandError, p.scanError].filter(Boolean).join(' · ');
       if (note) html += `<div class="note">${esc(note)}</div>`;
       html += `</div>`;
     }
