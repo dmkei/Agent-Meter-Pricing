@@ -99,6 +99,7 @@
       if (b.dataset.act === 'period') api.setSettings({ statsPeriod: R.nextPeriod(S.settings) });
       if (b.dataset.act === 'dashboard') api.openDashboard('overview');
       if (b.dataset.act === 'settings') api.openDashboard('display');
+      if (b.dataset.act === 'hide') api.closeWindow();
       return;
     }
     // a click (not the end of a drag) on an agent in the card: a little mood. The strip stays calm.

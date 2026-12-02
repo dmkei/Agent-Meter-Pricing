@@ -46,6 +46,8 @@
       'w.noAgentsShort': 'No agents detected',
       'w.noAgents': 'No agents detected.<br/>Check the paths in Dashboard › Agents.',
       'w.settings': 'Settings',
+      'w.hide': 'Hide widget',
+      'w.hideKey': 'Hide widget ({k} brings it back)',
       'w.refresh': 'Refresh',
       'w.dashboard': 'Dashboard',
       'w.limitsAt': 'When the limits were read',

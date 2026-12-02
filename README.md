@@ -64,8 +64,8 @@ One widget, two layouts. Press `PageUp` to switch.
 | To | Do |
 | --- | --- |
 | Switch strip ↔ card | `PageUp`, or the right-click menu |
-| Hide / show the widget | Click the menu bar icon, or `Shift+PageUp` (`fn` + `Shift` + `↑`) |
-| Open the dashboard | Double-click the widget, or right-click the menu bar icon → Open dashboard |
+| Hide / show the widget | Hide button on the widget (next to ⚙); `Shift+PageUp` (`fn` + `Shift` + `↑`) hides it or brings it back |
+| Open the dashboard | Double-click the widget, or click the tray icon (on a Mac: the menu bar icon → Open dashboard) |
 | Widget settings | The ⚙ button on the widget |
 | Lock position · always on top · show remaining | Right-click menu |
 
@@ -206,7 +206,7 @@ Dashboard → Agents → Claude.
 <details>
 <summary><b>The widget disappeared.</b></summary>
 
-Click the menu bar icon or press `Shift+PageUp`. If it's somewhere odd, use Dashboard →
+Press `Shift+PageUp`, or turn the widget back on from the tray menu. If it's somewhere odd, use Dashboard →
 Widget → **Reset position**.
 </details>
 
