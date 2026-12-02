@@ -71,6 +71,22 @@ struct CacheFile {
 
 const CACHE_VERSION: u32 = 2;
 
+/// How far back the one-time backfill reads logs (in practice: everything on disk).
+const BACKFILL_DAYS: i64 = 36_500;
+
+fn all_providers() -> Vec<Box<dyn Provider>> {
+    vec![
+        Box::new(claude::Claude::default()),
+        Box::new(codex::Codex::default()),
+        Box::new(gemini::Gemini),
+        Box::new(grok::Grok),
+        Box::new(minimax::MiniMax),
+        Box::new(zai::Zai),
+        Box::new(qwen::Qwen::default()),
+        Box::new(deepseek::DeepSeek::default()),
+    ]
+}
+
 pub struct RefreshResult {
     pub snapshot: Snapshot,
     /// Weighted tokens per provider processed since the previous refresh.
@@ -107,16 +123,7 @@ impl UsageService {
         credit_since: i64,
     ) -> Self {
         let lookback_days = 8;
-        let providers: Vec<Box<dyn Provider>> = vec![
-            Box::new(claude::Claude::default()),
-            Box::new(codex::Codex::default()),
-            Box::new(gemini::Gemini),
-            Box::new(grok::Grok),
-            Box::new(minimax::MiniMax),
-            Box::new(zai::Zai),
-            Box::new(qwen::Qwen::default()),
-            Box::new(deepseek::DeepSeek::default()),
-        ];
+        let providers = all_providers();
         let states = providers
             .iter()
             .map(|p| (p.id().to_string(), ProviderState::default()))
@@ -185,11 +192,46 @@ impl UsageService {
         }
     }
 
+    /// Once per provider: read every log still on disk into the daily totals, so the
+    /// all-time record starts with the history from before AgentMeter was installed.
+    /// Uses fresh provider instances, a scratch ledger and scratch file cursors, so the
+    /// live tracking state is untouched; returns whether anything was merged.
+    fn backfill(&mut self, settings: &Settings, now: i64) -> bool {
+        let last_day = crate::time::day_key(now - self.lookback_days * DAY);
+        let mut merged = false;
+        for mut p in all_providers() {
+            let id = p.id();
+            let cfg = settings.provider(id);
+            if !cfg.enabled || self.ledger.is_backfilled(id) {
+                continue;
+            }
+            let mut scratch = Ledger::new(BACKFILL_DAYS, i64::MAX);
+            let mut cursors = FileCursors::default();
+            let mut state = ProviderState::default();
+            let mut ctx = Ctx {
+                ledger: &mut scratch,
+                cursors: &mut cursors,
+                state: &mut state,
+                cfg: &cfg,
+                env: &self.env,
+                http: self.http.as_ref(),
+                lookback_days: BACKFILL_DAYS,
+                backoff: false,
+                force: false,
+            };
+            p.scan(&mut ctx, now);
+            self.ledger.merge_backfill(id, &scratch, &last_day);
+            merged = true;
+        }
+        merged
+    }
+
     /// One polling round. `force_api` ignores API intervals (manual refresh).
     /// Usage APIs are asked every `poll_api_sec`, or after `ACTIVE_POLL_MS` when the logs
     /// show new activity; a 429 doubles the wait (up to 4×).
     pub fn refresh(&mut self, settings: &Settings, force_api: bool, now: i64) -> RefreshResult {
         let api_every = settings.poll_api_sec.max(60) as i64 * 1000;
+        let backfilled = self.backfill(settings, now);
         for p in self.providers.iter_mut() {
             let id = p.id().to_string();
             let cfg = settings.provider(&id);
@@ -253,7 +295,7 @@ impl UsageService {
         self.cursors.prune(now, self.lookback_days * DAY * 2);
         let new_tokens = self.ledger.take_pending();
         let snapshot = self.snapshot(settings, now);
-        self.save(now, false);
+        self.save(now, backfilled);
         RefreshResult {
             snapshot,
             new_tokens,
@@ -324,7 +366,7 @@ impl UsageService {
                     exe_path: st.exe_path.clone().filter(|_| cfg.use_api),
                     limits_at: st.limits.as_ref().map(|l| l.at),
                     tokens,
-                    history: self.ledger.history(id, 30, now),
+                    history: self.ledger.history_all(id, now),
                     detected,
                     // only readings taken with the key set now (a new key shows nothing until
                     // it has been asked with, rather than the previous account's balance)

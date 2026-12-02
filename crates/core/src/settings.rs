@@ -229,8 +229,8 @@ pub struct Settings {
     pub hotkey_dashboard: String,
     /// "used" or "remaining".
     pub value_mode: String,
-    /// Token and API-equivalent figures in the widget and the overview: "today" or "week"
-    /// (the last 7 days).
+    /// Token and API-equivalent figures in the widget and the overview: "today", "week"
+    /// (the last 7 days) or "all" (everything recorded).
     pub stats_period: String,
     /// "relative" (2h 13m) or "clock" (14:30).
     pub reset_format: String,
@@ -448,7 +448,7 @@ impl Settings {
         if self.value_mode != "used" && self.value_mode != "remaining" {
             self.value_mode = "remaining".into();
         }
-        if self.stats_period != "today" && self.stats_period != "week" {
+        if !["today", "week", "all"].contains(&self.stats_period.as_str()) {
             self.stats_period = "today".into();
         }
         if self.reset_format != "relative" && self.reset_format != "clock" {
@@ -633,6 +633,8 @@ mod tests {
         assert_eq!(Settings::default().stats_period, "today");
         let s = Settings::from_value(Some(json!({ "statsPeriod": "week" })));
         assert_eq!(s.stats_period, "week");
+        let s = Settings::from_value(Some(json!({ "statsPeriod": "all" })));
+        assert_eq!(s.stats_period, "all");
         let s = Settings::from_value(Some(json!({ "statsPeriod": "year" })));
         assert_eq!(s.stats_period, "today");
     }

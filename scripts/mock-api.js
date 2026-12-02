@@ -59,7 +59,7 @@
           win('7d_fable', 'Fable', 35, 4 * DAY + 2 * HOUR, 10080, { ratePerHour: 0.6 }),
         ],
         tokens: {
-          today: 4_820_000, last5h: 2_310_000, week: 31_400_000, costToday: 38.42, cost5h: 17.9, costWeek: 241.6, cost30d: 902.3, unpricedWeek: 0,
+          today: 4_820_000, last5h: 2_310_000, week: 31_400_000, costToday: 38.42, cost5h: 17.9, costWeek: 241.6, cost30d: 902.3, allTime: 31_400_000 * 9, costAll: 6316.1, since: '2026-04-30', unpricedWeek: 0,
           lastEventAt: now - 20 * 1000,
           models: [{ name: 'claude-opus-5-5', w: 21_000_000, cost: 190.2 }, { name: 'claude-sonnet-5-5', w: 9_100_000, cost: 48.1 }, { name: 'claude-haiku-5-5', w: 1_300_000, cost: 3.3 }],
           projects: [{ name: 'customer-onboarding-service-v2', w: 24_780_000, cost: 1126.21 }, { name: 'agentmeter', w: 14_200_000, cost: 112.5 }, { name: 'payments-api', w: 9_800_000, cost: 76.0 }, { name: 'design-system', w: 4_900_000, cost: 33.4 }, { name: 'dotfiles', w: 2_500_000, cost: 19.7 }],
@@ -74,7 +74,7 @@
           win('7d', 'WK', 37, 6 * DAY + 5 * HOUR, 10080, { ratePerHour: 1.1 }),
         ],
         tokens: {
-          today: 1_930_000, last5h: 1_200_000, week: 9_800_000, costToday: 4.1, cost5h: 2.6, costWeek: 21.9, cost30d: 80.4, unpricedWeek: 0,
+          today: 1_930_000, last5h: 1_200_000, week: 9_800_000, costToday: 4.1, cost5h: 2.6, costWeek: 21.9, cost30d: 80.4, allTime: 9_800_000 * 9, costAll: 562.8, since: '2026-04-30', unpricedWeek: 0,
           lastEventAt: now - 40 * MIN,
           models: [{ name: 'gpt-5.3-codex', w: 9_800_000, cost: 21.9 }],
           projects: [{ name: 'payments-api', w: 6_100_000, cost: 13.2 }, { name: 'infra', w: 3_700_000, cost: 8.7 }],
@@ -89,7 +89,7 @@
           win('flash', 'Flash', 4, 7 * HOUR + 5 * MIN, 1440, { minor: true }),
         ],
         tokens: {
-          today: 620_000, last5h: 410_000, week: 2_900_000, costToday: 1.9, cost5h: 1.2, costWeek: 8.4, cost30d: 31.2, unpricedWeek: 0,
+          today: 620_000, last5h: 410_000, week: 2_900_000, costToday: 1.9, cost5h: 1.2, costWeek: 8.4, cost30d: 31.2, allTime: 2_900_000 * 9, costAll: 218.4, since: '2026-04-30', unpricedWeek: 0,
           lastEventAt: now - 3 * HOUR,
           models: [{ name: 'gemini-3-pro', w: 2_400_000, cost: 7.6 }, { name: 'gemini-3-flash', w: 500_000, cost: 0.8 }],
           projects: [],
@@ -101,7 +101,7 @@
         id: 'grok', name: 'Grok', enabled: true, plan: null, source: 'estimate', detected: true, logFiles: 2, limitsAt: null,
         windows: [win('5h', '5H', 13, null, 300, { source: 'estimate' })],
         tokens: {
-          today: 132_000, last5h: 132_000, week: 760_000, costToday: 0.06, cost5h: 0.06, costWeek: 0.4, cost30d: 1.6, unpricedWeek: 0,
+          today: 132_000, last5h: 132_000, week: 760_000, costToday: 0.06, cost5h: 0.06, costWeek: 0.4, cost30d: 1.6, allTime: 760_000 * 9, costAll: 11.2, since: '2026-04-30', unpricedWeek: 0,
           lastEventAt: now - 26 * HOUR,
           models: [{ name: 'grok-code-fast-1', w: 760_000, cost: 0.4 }],
           projects: [],
@@ -115,7 +115,7 @@
           win('5h', '5H', 38, 2 * HOUR + 20 * MIN, 300, { ratePerHour: 7.2 }),
           win('7d', 'WK', 21, 3 * DAY + 9 * HOUR, 10080, { ratePerHour: 0.3 }),
         ],
-        tokens: { today: 0, last5h: 0, week: 0, costToday: 0, cost5h: 0, costWeek: 0, cost30d: 0, unpricedWeek: 0, lastEventAt: null, models: [], projects: [], heatmap: heatmap(0) },
+        tokens: { today: 0, last5h: 0, week: 0, costToday: 0, cost5h: 0, costWeek: 0, cost30d: 0, allTime: 0, costAll: 0, since: null, unpricedWeek: 0, lastEventAt: null, models: [], projects: [], heatmap: heatmap(0) },
         history: history(0, 0),
       },
       {
@@ -125,14 +125,14 @@
           win('7d', 'WK', 33, 4 * DAY + 2 * HOUR, 10080, { ratePerHour: 0.6 }),
           win('mcp', 'MCP', 12, 20 * DAY, 43200, { minor: true }),
         ],
-        tokens: { today: 0, last5h: 0, week: 0, costToday: 0, cost5h: 0, costWeek: 0, cost30d: 0, unpricedWeek: 0, lastEventAt: null, models: [], projects: [], heatmap: heatmap(0) },
+        tokens: { today: 0, last5h: 0, week: 0, costToday: 0, cost5h: 0, costWeek: 0, cost30d: 0, allTime: 0, costAll: 0, since: null, unpricedWeek: 0, lastEventAt: null, models: [], projects: [], heatmap: heatmap(0) },
         history: history(0, 0),
       },
       {
         id: 'qwen', name: 'Qwen', enabled: true, plan: null, source: 'none', detected: true, logFiles: 5, limitsAt: null,
         windows: [],
         tokens: {
-          today: 910_000, last5h: 540_000, week: 4_300_000, costToday: 1.42, cost5h: 0.88, costWeek: 6.9, cost30d: 21.7, unpricedWeek: 0,
+          today: 910_000, last5h: 540_000, week: 4_300_000, costToday: 1.42, cost5h: 0.88, costWeek: 6.9, cost30d: 21.7, allTime: 4_300_000 * 9, costAll: 151.9, since: '2026-04-30', unpricedWeek: 0,
           lastEventAt: now - 6 * MIN,
           models: [{ name: 'qwen3-coder-plus', w: 3_600_000, cost: 6.1 }, { name: 'qwen3-coder-flash', w: 700_000, cost: 0.8 }],
           projects: [{ name: 'shop-api', w: 4_300_000, cost: 6.9 }],
@@ -156,7 +156,7 @@
           ],
         },
         tokens: {
-          today: 1_240_000, last5h: 610_000, week: 5_100_000, costToday: 0.42, cost5h: 0.2, costWeek: 1.9, cost30d: 6.3, unpricedWeek: 0,
+          today: 1_240_000, last5h: 610_000, week: 5_100_000, costToday: 0.42, cost5h: 0.2, costWeek: 1.9, cost30d: 6.3, allTime: 5_100_000 * 9, costAll: 44.1, since: '2026-04-30', unpricedWeek: 0,
           lastEventAt: now - 14 * MIN,
           models: [{ name: 'deepseek-v4.1-flash', w: 4_300_000, cost: 1.2 }, { name: 'deepseek-v4-pro', w: 800_000, cost: 0.7 }],
           projects: [{ name: 'shop-api', w: 5_100_000, cost: 1.9 }],

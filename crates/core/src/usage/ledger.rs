@@ -5,12 +5,13 @@
 //!   key with new numbers applies only the difference.
 //! * Each event carries its model, project and estimated API cost, which feed the model /
 //!   project breakdowns, the hour-of-day heatmap and the cost figures.
-//! * Daily totals (tokens + cost) are kept ~120 days for the history charts.
+//! * Daily totals (tokens + cost) are kept for good: they are the all-time record, filled
+//!   once from every log still on disk (see [`Ledger::merge_backfill`]).
 
 use crate::pricing;
 use crate::time::{day_key, local_date, local_hour, DAY, HOUR};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Tokens {
@@ -75,6 +76,10 @@ pub struct TokenStats {
     pub cost5h: f64,
     pub cost_week: f64,
     pub cost30d: f64,
+    /// Everything recorded so far (the daily totals), and the first day with usage.
+    pub all_time: i64,
+    pub cost_all: f64,
+    pub since: Option<String>,
     /// Weighted tokens in the last 7 days whose model has no known price.
     pub unpriced_week: i64,
     pub last_event_at: Option<i64>,
@@ -100,6 +105,8 @@ pub struct LedgerData {
     pub daily: BTreeMap<String, BTreeMap<String, DayTotals>>,
     pub last_event_at: BTreeMap<String, i64>,
     pub pending: BTreeMap<String, i64>,
+    /// Providers whose older logs were already read into the daily totals.
+    pub backfilled: BTreeSet<String>,
 }
 
 const LEDGER_VERSION: u32 = 2;
@@ -107,12 +114,12 @@ const LEDGER_VERSION: u32 = 2;
 #[derive(Debug)]
 pub struct Ledger {
     pub lookback_ms: i64,
-    pub history_days: i64,
     pub credit_since: i64,
     events: HashMap<String, HashMap<String, EventRec>>,
     daily: HashMap<String, BTreeMap<String, DayTotals>>,
     last_event_at: HashMap<String, i64>,
     pending: BTreeMap<String, i64>,
+    backfilled: BTreeSet<String>,
     pub dirty: bool,
 }
 
@@ -120,14 +127,36 @@ impl Ledger {
     pub fn new(lookback_days: i64, credit_since: i64) -> Self {
         Self {
             lookback_ms: lookback_days * DAY,
-            history_days: 120,
             credit_since,
             events: HashMap::new(),
             daily: HashMap::new(),
             last_event_at: HashMap::new(),
             pending: BTreeMap::new(),
+            backfilled: BTreeSet::new(),
             dirty: false,
         }
+    }
+
+    /// Whether this provider's older logs were already read into the daily totals.
+    pub fn is_backfilled(&self, provider: &str) -> bool {
+        self.backfilled.contains(provider)
+    }
+
+    /// Take the daily totals a full read of the logs produced (`other`) for the days up to
+    /// and including `last_day`. Per day the larger total wins: a full read beats a day this
+    /// ledger only saw part of, and a day whose logs have since been deleted keeps what was
+    /// recorded. Days after `last_day` are left alone (their events are tracked here).
+    pub fn merge_backfill(&mut self, provider: &str, other: &Ledger, last_day: &str) {
+        if let Some(days) = other.daily.get(provider) {
+            let mine = self.daily.entry(provider.to_string()).or_default();
+            for (day, t) in days.range(..=last_day.to_string()) {
+                if mine.get(day).is_none_or(|m| t.w > m.w) {
+                    mine.insert(day.clone(), t.clone());
+                }
+            }
+        }
+        self.backfilled.insert(provider.to_string());
+        self.dirty = true;
     }
 
     fn add_daily(&mut self, provider: &str, rec: &EventRec, sign: i64) {
@@ -254,10 +283,6 @@ impl Ledger {
         for m in self.events.values_mut() {
             m.retain(|_, r| r.ts >= cutoff);
         }
-        let day_cutoff = day_key(now - self.history_days * DAY);
-        for d in self.daily.values_mut() {
-            d.retain(|k, _| *k >= day_cutoff);
-        }
     }
 
     fn events_since<'a>(
@@ -329,6 +354,11 @@ impl Ledger {
             v
         };
         let cost30d = self.history(provider, 30, now).iter().map(|d| d.cost).sum();
+        let days = self.daily.get(provider);
+        let all = days.into_iter().flat_map(|d| d.values());
+        let all_time = all.clone().map(|d| d.w).sum();
+        let cost_all = all.map(|d| d.cost).sum();
+        let since = days.and_then(|d| d.iter().find(|(_, t)| t.w > 0).map(|(k, _)| k.clone()));
         TokenStats {
             today: today.w,
             cost_today: today.cost,
@@ -338,6 +368,9 @@ impl Ledger {
             cost5h,
             cost_week,
             cost30d,
+            all_time,
+            cost_all,
+            since,
             unpriced_week: unpriced,
             last_event_at: self.last_event_at.get(provider).copied().filter(|t| *t > 0),
             models: top(models),
@@ -361,6 +394,20 @@ impl Ledger {
                 }
             })
             .collect()
+    }
+
+    /// Daily totals from the first recorded day (at least the last 30 days), oldest first.
+    pub fn history_all(&self, provider: &str, now: i64) -> Vec<HistoryDay> {
+        let first = self
+            .daily
+            .get(provider)
+            .and_then(|d| d.iter().find(|(_, t)| t.w > 0).map(|(k, _)| k.clone()));
+        let span = first
+            .and_then(|k| chrono::NaiveDate::parse_from_str(&k, "%Y-%m-%d").ok())
+            .zip(local_date(now))
+            .map(|(f, t)| (t - f).num_days() + 1)
+            .unwrap_or(0);
+        self.history(provider, span.clamp(30, 3660), now)
     }
 
     /// All stored days (for CSV export), oldest first.
@@ -395,6 +442,7 @@ impl Ledger {
                 .map(|(k, v)| (k.clone(), *v))
                 .collect(),
             pending: self.pending.clone(),
+            backfilled: self.backfilled.clone(),
         }
     }
 
@@ -411,6 +459,7 @@ impl Ledger {
         self.daily = data.daily.into_iter().collect();
         self.last_event_at = data.last_event_at.into_iter().collect();
         self.pending = data.pending;
+        self.backfilled = data.backfilled;
         true
     }
 }
@@ -418,6 +467,38 @@ impl Ledger {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backfill_keeps_old_days_and_the_larger_total() {
+        let t = |i: f64| Tokens {
+            input: i,
+            ..Default::default()
+        };
+        let now = 100 * DAY;
+        let mut l = Ledger::new(8, 0);
+        // a day the app saw only part of, and one inside the tracked window
+        l.record("claude", "a", now - 9 * DAY, t(100.0), None, None, now);
+        l.record("claude", "b", now - DAY, t(50.0), None, None, now);
+        let mut full = Ledger::new(36_500, i64::MAX);
+        full.record("claude", "old", now - 60 * DAY, t(1000.0), None, None, now);
+        full.record("claude", "a", now - 9 * DAY, t(100.0), None, None, now);
+        full.record("claude", "a2", now - 9 * DAY, t(20.0), None, None, now);
+        full.record("claude", "b", now - DAY, t(999.0), None, None, now);
+        assert!(!l.is_backfilled("claude"));
+        l.merge_backfill("claude", &full, &day_key(now - 8 * DAY));
+        assert!(l.is_backfilled("claude"));
+        let st = l.stats("claude", now);
+        assert_eq!(st.all_time, 1000 + 120 + 50, "old day added, partial day completed, recent day kept");
+        assert_eq!(st.since.as_deref(), Some(day_key(now - 60 * DAY).as_str()));
+        // pruning drops old events but never the daily record
+        l.prune(now + 400 * DAY);
+        assert_eq!(l.stats("claude", now).all_time, 1170);
+        assert_eq!(l.history_all("claude", now).len(), 61);
+        // survives a save and load
+        let mut back = Ledger::new(8, 0);
+        assert!(back.load(l.to_data()));
+        assert!(back.is_backfilled("claude"));
+    }
 
     #[test]
     fn deltas_cost_and_breakdowns() {

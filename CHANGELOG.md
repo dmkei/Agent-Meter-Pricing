@@ -13,3 +13,5 @@
 - Added an optional daily or weekly usage recap notification (off by default, set in Alerts)
 - The app is now English only
 - Removed Windows and Linux support and the Antigravity provider; the app is macOS only
+- Added an all-time usage record: daily totals are now kept for good and filled once from every log already on disk. "All time" is a third option of the period switch (widget, dashboard, Overview) and of the Analytics range
+- Fixed the dashboard Overview and Agents pages going blank when an agent reported an error

@@ -302,19 +302,26 @@
     return startMood('poke', id, now);
   }
 
-  // ------------------------------------------------------------------ today / 7 days
-  /** Token and cost figures follow settings.statsPeriod: today, or the last 7 days. */
-  const isWeek = (settings) => settings && settings.statsPeriod === 'week';
-  const statTokens = (p, settings) => ((p.tokens || {})[isWeek(settings) ? 'week' : 'today']) || 0;
-  const statCost = (p, settings) => ((p.tokens || {})[isWeek(settings) ? 'costWeek' : 'costToday']) || 0;
-  /** A small calendar showing 1 (today) or 7 (the last 7 days); a click flips it. */
-  function periodIcon(week) {
-    return `<svg viewBox="0 0 24 24" class="per"><rect x="4" y="5.5" width="16" height="14.5" rx="2.6"/><path d="M4 9.8h16M8.6 3.5v3.6M15.4 3.5v3.6"/><text x="12" y="17.7" text-anchor="middle">${week ? 7 : 1}</text></svg>`;
+  // ------------------------------------------------------------------ today / 7 days / all time
+  /** Token and cost figures follow settings.statsPeriod: today, the last 7 days or all time. */
+  const PERIODS = ['today', 'week', 'all'];
+  const period = (settings) => (settings && PERIODS.includes(settings.statsPeriod) ? settings.statsPeriod : 'today');
+  /** The period a click on the period switch moves to: today → 7 days → all time → today. */
+  const nextPeriod = (settings) => PERIODS[(PERIODS.indexOf(period(settings)) + 1) % PERIODS.length];
+  const TOKEN_FIELD = { today: 'today', week: 'week', all: 'allTime' };
+  const COST_FIELD = { today: 'costToday', week: 'costWeek', all: 'costAll' };
+  const statTokens = (p, settings) => ((p.tokens || {})[TOKEN_FIELD[period(settings)]]) || 0;
+  const statCost = (p, settings) => ((p.tokens || {})[COST_FIELD[period(settings)]]) || 0;
+  /** A small calendar showing 1 (today), 7 (the last 7 days) or ∞ (all time); a click moves on. */
+  function periodIcon(per) {
+    const mark = { today: '1', week: '7', all: '∞' }[per] || '1';
+    return `<svg viewBox="0 0 24 24" class="per"><rect x="4" y="5.5" width="16" height="14.5" rx="2.6"/><path d="M4 9.8h16M8.6 3.5v3.6M15.4 3.5v3.6"/><text x="12" y="17.7" text-anchor="middle">${mark}</text></svg>`;
   }
   function periodButton(settings) {
-    const week = isWeek(settings);
-    const t = esc(tr(week ? 'w.period.week' : 'w.period.today'));
-    return `<button class="ib period${week ? ' on' : ''}" data-act="period" title="${t}" aria-label="${t}" aria-pressed="${week}">${periodIcon(week)}</button>`;
+    const per = period(settings);
+    const on = per !== 'today';
+    const t = esc(tr(`w.period.${per}`));
+    return `<button class="ib period${on ? ' on' : ''}" data-act="period" title="${t}" aria-label="${t}" aria-pressed="${on}">${periodIcon(per)}</button>`;
   }
 
   function shownProviders(usage, settings) {
@@ -481,8 +488,7 @@
       else if (!ws.length) html += `<div class="meta"><span>${esc(tr(p.id === 'qwen' ? 'w.localOnly' : 'w.noLimits'))}</span></div>`;
       const stats = [];
       const counted = U.hasTokens(p.id) && !U.balanceOnly(p);
-      const week = isWeek(settings);
-      if (o.tokens && counted) stats.push(tr(week ? 'w.week' : 'w.today', { n: U.fmtNum(statTokens(p, settings)) }));
+      if (o.tokens && counted) stats.push(tr(`w.${period(settings)}`, { n: U.fmtNum(statTokens(p, settings)) }));
       if (o.cost && counted) stats.push(`<b>${U.fmtMoney(statCost(p, settings))}</b> <span title="${esc(tr('w.costTitle'))}">${esc(tr('w.cost'))}</span>`);
       if (stats.length) html += `<div class="st">${stats.join('<i></i>')}</div>`;
       html += `</section>`;
@@ -507,6 +513,8 @@
 
   root.AM_RENDER = {
     periodIcon,
+    period,
+    nextPeriod,
     statTokens,
     statCost,
     widget,

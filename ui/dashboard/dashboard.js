@@ -167,7 +167,7 @@
       }
     }
     const sum = (f) => list.reduce((a, p) => a + (f(p.tokens) || 0), 0);
-    const week = S.settings.statsPeriod === 'week';
+    const per = R.period(S.settings);
     const topSev = top ? U.severity(top.w.usedPercent, S.settings.alertThresholds) : 'none';
     const kpis = [
       [
@@ -177,11 +177,11 @@
           ? `<span class="status ${topSev === 'ok' ? '' : topSev}"><i></i><span>${esc(top.p.name)} ${esc(top.w.label)}${top.w.resetsAt ? esc(tr('kpi.resetIn', { t: U.fmtLeft(top.w.resetsAt - now) })) : ''}</span></span>`
           : esc(tr('kpi.noLimits')),
       ],
-      // today, or the last 7 days (the period switch next to refresh)
-      [esc(tr(week ? 'kpi.week' : 'kpi.today')), U.fmtNum(sum((t) => (week ? t.week : t.today))), esc(tr('kpi.todayNote'))],
+      // today, the last 7 days or all time (the period switch next to refresh)
+      [esc(tr({ today: 'kpi.today', week: 'kpi.week', all: 'kpi.all' }[per])), U.fmtNum(list.reduce((a, p) => a + R.statTokens(p, S.settings), 0)), esc(per === 'all' ? allSince(list) : tr('kpi.todayNote'))],
       [
-        esc(tr(week ? 'kpi.costWeek' : 'kpi.cost')),
-        U.fmtMoneyHtml(sum((t) => (week ? t.costWeek : t.costToday))),
+        esc(tr({ today: 'kpi.cost', week: 'kpi.costWeek', all: 'kpi.costAll' }[per])),
+        U.fmtMoneyHtml(list.reduce((a, p) => a + R.statCost(p, S.settings), 0)),
         `<span title="${esc(tr('kpi.periods', { w: U.fmtMoney(sum((t) => t.costWeek)), m: U.fmtMoney(sum((t) => t.cost30d)) }).replace(' · ', '\n'))}">${esc(tr('kpi.periods', { w: U.fmtMoneyBrief(sum((t) => t.costWeek)), m: U.fmtMoneyBrief(sum((t) => t.cost30d)) }))}</span>`,
       ],
       [
@@ -275,6 +275,14 @@
     return html;
   }
 
+  /** "Since 30 Apr 2026 · cache reads count as 10%": the first day any shown agent was used. */
+  function allSince(list) {
+    const first = list.map((p) => (p.tokens || {}).since).filter(Boolean).sort()[0];
+    if (!first) return tr('kpi.todayNote');
+    const d = new Date(`${first}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    return tr('kpi.allSince', { d });
+  }
+
   // ---------------------------------------------------------------- analytics
   function analytics() {
     const chips = U.STACK_ORDER.map((id) => {
@@ -282,7 +290,7 @@
       return `<button class="chip ${ui.agents.has(id) ? 'on' : ''}" data-act="agent-filter" data-id="${id}" aria-pressed="${ui.agents.has(id)}"><span class="sw" style="background:${a.color}"></span>${a.name}</button>`;
     }).join('');
     let html = pageHead(`<button class="btn" data-act="export"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>${esc(tr('an.export'))}</button>`);
-    html += `<div class="toolbar">${seg('metric', [['tokens', esc(tr('an.tokens'))], ['cost', esc(tr('an.cost'))]], ui.metric)}${seg('range', [[14, esc(tr('an.d14'))], [30, esc(tr('an.d30'))]], ui.range)}<span class="sp"></span><div class="chips">${chips}</div></div>`;
+    html += `<div class="toolbar">${seg('metric', [['tokens', esc(tr('an.tokens'))], ['cost', esc(tr('an.cost'))]], ui.metric)}${seg('range', [[14, esc(tr('an.d14'))], [30, esc(tr('an.d30'))], ['all', esc(tr('an.all'))]], ui.range)}<span class="sp"></span><div class="chips">${chips}</div></div>`;
     html += `<div class="card chart-card"><div class="ch"><b>${esc(ui.metric === 'cost' ? tr('an.dailyCost') : tr('an.dailyTokens'))}</b><span>${esc(ui.metric === 'cost' ? tr('an.costNote') : tr('an.tokNote'))}</span></div><div id="daily"></div></div>`;
     html += `<h2>${esc(tr('an.heat'))}</h2><div class="card" id="heat"></div>`;
     html += `<div class="grid2 fit-tbl" style="margin-top:14px"><div class="card"><h2 style="margin-top:0">${esc(tr('an.byProject'))}</h2>${breakdownTable('projects')}</div><div class="card"><h2 style="margin-top:0">${esc(tr('an.byModel'))}</h2>${breakdownTable('models')}</div></div>`;
@@ -311,7 +319,8 @@
     const padT = 8;
     const plotW = W - padL - 8;
     const plotH = H - padB - padT;
-    const n = ui.range;
+    // all time: from the oldest day any selected agent has
+    const n = ui.range === 'all' ? Math.max(30, ...list.map((p) => (p.history || []).length)) : ui.range;
     const val = (d) => (ui.metric === 'cost' ? d.cost : d.w);
     const fmt = (v) => (ui.metric === 'cost' ? U.fmtMoneyShort(v) : U.fmtNum(v));
     const days = [];
@@ -352,7 +361,8 @@
         d.per.map((s) => `<div class="tr"><i style="background:${U.AGENTS[s.p.id].color}"></i>${esc(s.p.name)}<b>${fmt(s.v)}</b></div>`).join('') +
         `<div class="tr" style="border-top:1px solid var(--line-strong);margin-top:4px;padding-top:4px">${esc(tr('an.total'))}<b>${fmt(d.total)}</b></div>`;
       svg += `<rect class="hit" data-tiphtml="${esc(tip)}" x="${(padL + i * slot).toFixed(1)}" y="${padT}" width="${slot.toFixed(1)}" height="${plotH}" fill="transparent"/>`;
-      if (i % 5 === 0 || i === n - 1) {
+      const every = Math.max(5, Math.ceil(n / 12));
+      if ((n - 1 - i) % every === 0) {
         const label = i === n - 1 ? tr('an.today') : d.day.slice(5).replace('-', '/');
         svg += `<text x="${(padL + i * slot + slot / 2).toFixed(1)}" y="${H - 6}" text-anchor="middle">${label}</text>`;
       }
@@ -738,7 +748,7 @@
     html += rowT('gen.logs', `<input class="inp num" type="number" min="5" max="600" data-set="pollLogsSec" value="${s.pollLogsSec}"/>`);
     html += rowT('gen.api', `<input class="inp num" type="number" min="60" max="3600" data-set="pollApiSec" value="${s.pollApiSec}"/>`);
     html += `</div><h2>${esc(tr('gen.costs'))}</h2><div class="card rows">`;
-    html += rowT('gen.period', seg('statsPeriod', [['today', esc(tr('period.today'))], ['week', esc(tr('period.week'))]], S.settings.statsPeriod === 'week' ? 'week' : 'today'));
+    html += rowT('gen.period', seg('statsPeriod', [['today', esc(tr('period.today'))], ['week', esc(tr('period.week'))], ['all', esc(tr('period.all'))]], R.period(S.settings)));
     html += rowT('gen.currency', seg('currency', [['usd', esc(tr('gen.currency.usd'))], ['krw', esc(tr('gen.currency.krw'))], ['both', esc(tr('gen.currency.both'))]], U.currencyOf(s)));
     const m = U.money;
     const rateNote =
@@ -923,7 +933,7 @@
       const name = segBtn.dataset.seg;
       const v = segBtn.dataset.v;
       if (name === 'metric') ui.metric = v;
-      else if (name === 'range') ui.range = Number(v);
+      else if (name === 'range') ui.range = v === 'all' ? 'all' : Number(v);
       else if (name === 'displayTab') ui.displayTab = v;
       else if (name === 'scale') set({ scale: Number(v) });
       else if (name === 'uiScale') set({ theme: { uiScale: Number(v) } });
@@ -1214,19 +1224,19 @@
     }),
   );
   $('#btn-settings').addEventListener('click', () => go('general'));
-  /** The titlebar's today ↔ 7 days switch (same icon as the widget's). */
+  /** The titlebar's today → 7 days → all time switch (same icon as the widget's). */
   function paintPeriod() {
-    const week = S.settings.statsPeriod === 'week';
+    const per = R.period(S.settings);
     const b = $('#btn-period');
-    const t = tr(week ? 'w.period.week' : 'w.period.today');
-    b.innerHTML = R.periodIcon(week);
-    b.classList.toggle('on', week);
+    const t = tr(`w.period.${per}`);
+    b.innerHTML = R.periodIcon(per);
+    b.classList.toggle('on', per !== 'today');
     b.title = t;
     b.setAttribute('aria-label', t);
-    b.setAttribute('aria-pressed', String(week));
+    b.setAttribute('aria-pressed', String(per !== 'today'));
   }
   paintPeriod();
-  $('#btn-period').addEventListener('click', () => set({ statsPeriod: S.settings.statsPeriod === 'week' ? 'today' : 'week' }));
+  $('#btn-period').addEventListener('click', () => set({ statsPeriod: R.nextPeriod(S.settings) }));
   $('#btn-refresh').addEventListener('click', () => {
     api.refresh();
     toast(tr('toast.refreshing'));
