@@ -363,7 +363,7 @@
         }
         html += `</div>`;
       }
-      // Antigravity writes no token logs, so it has no token or cost figures
+      // MiniMax and Z.AI write no token logs, so they have no token or cost figures
       if ((o.tokens || o.cost) && U.hasTokens(p.id) && !U.balanceOnly(p)) {
         html += `<div class="ex">`;
         if (o.tokens) html += `<span>${U.fmtNum(statTokens(p, settings))}</span>`;

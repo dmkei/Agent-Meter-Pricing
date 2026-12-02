@@ -24,7 +24,7 @@
   const ui = {
     metric: 'tokens',
     range: 30,
-    agents: new Set(['claude', 'codex', 'gemini', 'antigravity', 'grok', 'minimax', 'zai', 'qwen', 'deepseek']),
+    agents: new Set(['claude', 'codex', 'gemini', 'grok', 'minimax', 'zai', 'qwen', 'deepseek']),
     displayTab: S.settings.mode === 'floating' ? 'floating' : 'taskbar',
     recording: null,
     hotkeyErrors: S.hotkeyErrors || [],
@@ -56,23 +56,16 @@
   const KEYED = ['minimax', 'zai', 'deepseek'];
   /** The windows never get a key, only its masked form: is one saved? */
   const hasKey = (id) => !!(cfgOf(id).apiKeyMask || '').trim();
-  /** Antigravity where its limits can't be collected (macOS, Linux): `{ login }`, else null. */
-  function agyElsewhere(p) {
-    const st = (S.setup || {}).antigravity;
-    return p.id === 'antigravity' && st && !st.supported ? st : null;
-  }
   /** Why an agent's card has no limit bars. */
   function noLimitsNote(p) {
     if (p.id === 'grok') return tr('ov.grokNote');
-    if (agyElsewhere(p)) return tr('ov.agyWinNote');
-    if (p.id === 'antigravity' && !p.detected) return tr('ov.agyNote');
     if (p.id === 'codex') return tr('ov.codexNote');
     if (p.id === 'deepseek') return hasKey(p.id) ? tr('bal.waiting') : tr('bal.keyNote');
     if (KEYED.includes(p.id)) return hasKey(p.id) ? tr('ov.waiting') : tr('ov.keyNote');
     if (p.id === 'qwen') return p.logFiles ? tr('ov.qwenNote') : tr('qwen.recording');
     return p.detected ? tr('ov.waiting') : tr('ov.noLogs');
   }
-  const CONNECT_NAMES = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', antigravity: 'Antigravity CLI' };
+  const CONNECT_NAMES = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI' };
   /** "Connect" when the agent's CLI isn't logged in (or the API says so). */
   function connectBtn(p, { always = false } = {}) {
     const st = (S.setup || {})[p.id];
@@ -85,7 +78,6 @@
   function connectText(p) {
     const st = (S.setup || {})[p.id];
     const name = CONNECT_NAMES[p.id];
-    if (p.id === 'antigravity' && (!st || !st.supported)) return tr('ag.agy.winOnly');
     if (!st || !st.supported) return tr('connect.notNeeded');
     if (!st.cli) return tr('connect.notInstalled', { name });
     if (!st.login) return tr('connect.needLogin', { name });
@@ -105,12 +97,9 @@
     if (U.isActive(p, now)) return `<span class="status live"><i></i>${esc(tr('status.working'))}</span>`;
     // DeepSeek also counts DeepSeek Harness logs: without a key it still has usage to show
     if (KEYED.includes(p.id) && !hasKey(p.id) && !(p.id === 'deepseek' && p.logFiles)) return `<span class="status"><i></i>${esc(tr('status.noKey'))}</span>`;
-    // not "not detected": the CLI may well be here, its limits just can't be read on this system
-    const agy = agyElsewhere(p);
-    if (agy) return `<span class="status"><i></i>${esc(tr(agy.login ? 'status.agyWinOnly' : 'ag.agy.winOnly'))}</span>`;
     if (!p.detected) return `<span class="status"><i></i>${esc(tr('status.notFound'))}</span>`;
     if (U.balanceOnly(p)) return `<span class="status"><i></i>${esc(p.balance ? tr('bal.at', { t: U.relTime(p.balance.at, now) }) : tr('bal.waiting'))}</span>`;
-    // Antigravity, MiniMax and Z.AI have no activity log, only their limit readings
+    // MiniMax and Z.AI have no activity log, only their limit readings
     if (!U.hasTokens(p.id)) return `<span class="status"><i></i>${esc(p.limitsAt ? tr('ag.limitsAt', { t: U.relTime(p.limitsAt, now) }) : tr('ov.waiting'))}</span>`;
     return `<span class="status"><i></i>${esc(tr('status.last', { t: U.relTime(p.tokens.lastEventAt, now) }))}</span>`;
   }
@@ -233,7 +222,7 @@
       else if (p.id === 'deepseek') html += balanceBlock(p, now);
       else
         html += `<div class="note muted">${esc(noLimitsNote(p))}</div>`;
-      // Antigravity, MiniMax and Z.AI write no token logs: no token or cost figures to show
+      // MiniMax and Z.AI write no token logs: no token or cost figures to show
       // (nor DeepSeek without DeepSeek Harness logs: balance only)
       if (U.balanceOnly(p)) html += `<div class="note muted">${esc(tr('bal.usageNoneLong'))}</div>`;
       else if (U.hasTokens(p.id)) html +=
@@ -573,7 +562,7 @@
     html += `<div class="grid2">`;
     for (const p of providers()) {
       const c = cfgOf(p.id);
-      const hasApi = ['claude', 'codex', 'gemini', 'antigravity', ...KEYED].includes(p.id);
+      const hasApi = ['claude', 'codex', 'gemini', ...KEYED].includes(p.id);
       const keyed = KEYED.includes(p.id);
       const hidden = c.hiddenWindows || [];
       html += `<div class="card acfg"><div class="ah">${R.logo(p.id, 22)}<span class="nm">${esc(U.AGENTS[p.id].product)}</span><span class="sp"></span>${statusOf(p, Date.now())}</div>`;
@@ -586,7 +575,6 @@
       else html += row(esc(tr('ag.login')), esc(connectText(p)), connectBtn(p, { always: true }));
       // DeepSeek's API is its balance, not a limit
       if (hasApi) html += rowT('ag.api', sw(`data-prov="${p.id}" data-key="useApi"`, c.useApi !== false), p.id === 'deepseek' ? esc(tr('ag.api.deepseek')) : undefined);
-      if (p.id === 'antigravity') html += agyRow(p, c);
       if (p.id === 'claude') {
         const fableOn = !FABLE_IDS.some((id) => hidden.includes(id));
         const has = p.windows.some((w) => FABLE_IDS.includes(w.id));
@@ -600,13 +588,13 @@
           .join('');
         html += `</div>`;
       }
-      // Antigravity, MiniMax and Z.AI have no logs to read
+      // MiniMax and Z.AI have no logs to read
       if (U.hasTokens(p.id)) html += agentForm(p, c);
       if (p.id === 'qwen') html += `<div class="note muted">${esc(p.logFiles ? tr('ag.qwenNote') : tr('qwen.recording'))}</div>`;
       if (p.id === 'deepseek' && !p.logFiles) html += `<div class="note muted">${esc(tr('bal.usageNoneLong'))}</div>`;
       const facts = [
         U.hasTokens(p.id) ? tr('ag.logFiles', { n: p.logFiles || 0 }) : null,
-        p.limitsAt && p.id !== 'antigravity' ? tr('ag.limitsAt', { t: U.relTime(p.limitsAt) }) : null,
+        p.limitsAt ? tr('ag.limitsAt', { t: U.relTime(p.limitsAt) }) : null,
         p.tokens.unpricedWeek ? tr('ag.unpriced', { n: U.fmtNum(p.tokens.unpricedWeek) }) : null,
       ].filter(Boolean);
       if (facts.length) html += `<div class="note muted">${esc(facts.join(' · '))}</div>`;
@@ -616,20 +604,6 @@
     }
     html += `</div>`;
     return html;
-  }
-
-  /** Where agy.exe is: found on its own, set by hand, or not yet (Windows only). */
-  function agyRow(p, c) {
-    const st = (S.setup || {}).antigravity;
-    if (st && !st.supported) return '';
-    const manual = (c.antigravityPath || '').trim();
-    const path = manual || (st && st.path) || p.exePath || '';
-    const text = manual ? tr('ag.agy.manual', { path }) : path ? tr('ag.agy.found', { path }) : tr('ag.agy.missing');
-    const btns =
-      `<div style="display:flex;flex-direction:column;gap:6px;flex:none"><button class="btn sm" data-act="agy-pick">${esc(tr('ag.agy.browse'))}</button>` +
-      (manual ? `<button class="btn sm" data-act="agy-auto">${esc(tr('ag.agy.auto'))}</button>` : '') +
-      `</div>`;
-    return row(esc(tr('ag.agyPath')), esc(text), btns);
   }
 
   /** MiniMax / Z.AI / DeepSeek: the API key (MiniMax and Z.AI: and the platform it belongs
@@ -1046,19 +1020,6 @@
           toast(tr('toast.connectFail', { e: String(err) }));
         }
         break;
-      case 'agy-pick':
-        try {
-          const path = await api.antigravityPick();
-          if (path) {
-            await set({ providers: { antigravity: { antigravityPath: path } } });
-            toast(tr('toast.agyPicked'));
-            loadSetup(true);
-            api.refresh();
-          }
-        } catch (err) {
-          toast(tr('toast.agyFail', { e: String(err) }));
-        }
-        break;
       case 'qwen-pick': {
         const path = await api.qwenPick();
         if (path) {
@@ -1073,11 +1034,6 @@
         break;
       case 'qwen-auto':
         await set({ providers: { qwen: { logPath: '' } } });
-        api.refresh();
-        break;
-      case 'agy-auto':
-        await set({ providers: { antigravity: { antigravityPath: '' } } });
-        loadSetup(true);
         api.refresh();
         break;
       case 'win-toggle': {

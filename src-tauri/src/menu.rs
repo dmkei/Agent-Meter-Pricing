@@ -3,12 +3,12 @@
 use crate::apply::{toggle_mode, update_settings};
 use crate::state::{lock, AppState, UsageCmd};
 use crate::tray_icon;
-use crate::windows::{open_dashboard, toggle_dashboard};
+use crate::windows::open_dashboard;
 use agentmeter_core::settings::CAN_DOCK;
 use serde_json::json;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuBuilder, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
 const TRAY_ID: &str = "agentmeter";
@@ -188,22 +188,9 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .icon(app_icon(app))
         .tooltip("AgentMeter")
         .menu(&tray_menu(app)?)
-        // macOS menu bar items open their menu on a click; on Windows a left click
-        // toggles the dashboard and the menu is on the right button
-        .show_menu_on_left_click(cfg!(target_os = "macos"))
+        // menu bar items open their menu on a click
+        .show_menu_on_left_click(true)
         .on_menu_event(|app, e| handle_menu(app, e.id().as_ref()))
-        .on_tray_icon_event(|tray, e| {
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = e
-            {
-                if !cfg!(target_os = "macos") {
-                    toggle_dashboard(tray.app_handle());
-                }
-            }
-        })
         .build(app)?;
     Ok(())
 }

@@ -38,7 +38,7 @@ pub fn spawn_usage(app: AppHandle) {
             );
             svc.load();
             // Show what the last run saved right away. The first refresh can take a while
-            // (Antigravity's CLI alone up to 35 s), and until it is done the widget would
+            // (a slow CLI can take tens of seconds), and until it is done the widget would
             // have no agents at all. No alerts for these numbers: they are not new.
             let cached = svc.snapshot(&app.state::<AppState>().settings(), now_ms());
             if cached.providers.iter().any(|p| p.enabled && p.detected) {

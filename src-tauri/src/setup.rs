@@ -14,11 +14,8 @@ struct Agent {
     exe: &'static str,
     /// npm package; empty when the agent only ships an official installer.
     npm: &'static str,
-    /// Official Windows installer (PowerShell) and the folder it installs into, used when
-    /// there is no npm package or no Node.js. Empty: Node.js is required.
-    official_win: &'static str,
-    official_dir_win: &'static str,
-    /// Same for macOS/Linux (bash).
+    /// Official installer (bash) and the folder it installs into, used when there is no
+    /// npm package or no Node.js. Empty: Node.js is required.
     official_sh: &'static str,
     official_dir_sh: &'static str,
     /// What to run once the CLI exists.
@@ -28,35 +25,29 @@ struct Agent {
 
 /// The connect terminal's text.
 struct Msg {
-    title: &'static str,
     connecting: &'static str,
     installing: &'static str,
     failed: &'static str,
     done: &'static str,
     official: &'static str,
     need_node: &'static str,
-    need_node_sh: &'static str,
 }
 
 const EN: Msg = Msg {
-    title: "connect",
     connecting: "login setup",
     installing: " isn't installed, installing it first.",
     failed: "Installation failed. Check the messages above.",
     done: "AgentMeter notices when the login is done. You can close this window afterwards.",
     official: "Installing with the official installer...",
-    need_node: "Node.js is needed. Install the LTS version from the page that opens, then press [Connect] again.",
-    need_node_sh: "Node.js is needed. Install the LTS version from https://nodejs.org, then press [Connect] again.",
+    need_node: "Node.js is needed. Install the LTS version from https://nodejs.org, then press [Connect] again.",
 };
 
-const AGENTS: [Agent; 4] = [
+const AGENTS: [Agent; 3] = [
     Agent {
         id: "claude",
         name: "Claude Code",
         exe: "claude",
         npm: "@anthropic-ai/claude-code",
-        official_win: "irm https://claude.ai/install.ps1 | iex",
-        official_dir_win: "%USERPROFILE%\\.local\\bin",
         official_sh: "curl -fsSL https://claude.ai/install.sh | bash",
         official_dir_sh: "$HOME/.local/bin",
         login: "claude",
@@ -67,8 +58,6 @@ const AGENTS: [Agent; 4] = [
         name: "Codex",
         exe: "codex",
         npm: "@openai/codex",
-        official_win: "",
-        official_dir_win: "",
         official_sh: "",
         official_dir_sh: "",
         login: "codex login",
@@ -79,25 +68,10 @@ const AGENTS: [Agent; 4] = [
         name: "Gemini CLI",
         exe: "gemini",
         npm: "@google/gemini-cli",
-        official_win: "",
-        official_dir_win: "",
         official_sh: "",
         official_dir_sh: "",
         login: "gemini",
         hint: "Choose 'Login with Google' and log in in the browser.",
-    },
-    // Windows only: AgentMeter reads its limits through Windows ConPTY.
-    Agent {
-        id: "antigravity",
-        name: "Antigravity CLI",
-        exe: "agy",
-        npm: "",
-        official_win: "irm https://antigravity.google/cli/install.ps1 | iex",
-        official_dir_win: "%LOCALAPPDATA%\\agy\\bin",
-        official_sh: "",
-        official_dir_sh: "",
-        login: "agy",
-        hint: "Log in with your Google account and finish the first-run setup. Then you can leave with /quit.",
     },
 ];
 
@@ -106,7 +80,7 @@ fn agent(id: &str) -> Option<&'static Agent> {
 }
 
 fn home() -> PathBuf {
-    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
+    std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_default()
 }
@@ -136,20 +110,14 @@ fn login_files(id: &str) -> Vec<PathBuf> {
             .unwrap_or(h)
             .join(".gemini")
             .join("oauth_creds.json")],
-        // the first-run setup (login included) writes this when it finishes
-        "antigravity" => vec![h.join(".gemini/antigravity-cli/cache/onboarding.json")],
         _ => vec![],
     }
 }
 
 fn logged_in(id: &str) -> bool {
-    if id == "antigravity" {
-        return agentmeter_antigravity::onboarded(&home());
-    }
     if login_files(id).iter().any(|p| p.is_file()) {
         return true;
     }
-    #[cfg(target_os = "macos")]
     if id == "claude" {
         return std::process::Command::new("security")
             .args(["find-generic-password", "-s", "Claude Code-credentials"])
@@ -176,71 +144,30 @@ fn search_dirs() -> Vec<PathBuf> {
         .unwrap_or_default();
     let h = home();
     dirs.push(h.join(".local").join("bin"));
-    if let Some(appdata) = env_dir("APPDATA") {
-        dirs.push(appdata.join("npm"));
-    }
     dirs.push(h.join(".npm-global").join("bin"));
     dirs.push(PathBuf::from("/usr/local/bin"));
     dirs.push(PathBuf::from("/opt/homebrew/bin"));
-    // macOS apps started from Finder or at login get a bare PATH (/usr/bin:/bin:…), so
+    // apps started from Finder or at login get a bare PATH (/usr/bin:/bin:…), so
     // also look where the official installers and the usual Node/Bun setups put CLIs
-    #[cfg(target_os = "macos")]
-    {
-        dirs.push(h.join(".claude").join("local"));
-        dirs.push(h.join(".bun").join("bin"));
-        dirs.push(h.join(".volta").join("bin"));
-        dirs.push(h.join("Library").join("pnpm"));
-        dirs.push(PathBuf::from("/opt/local/bin"));
-    }
+    dirs.push(h.join(".claude").join("local"));
+    dirs.push(h.join(".bun").join("bin"));
+    dirs.push(h.join(".volta").join("bin"));
+    dirs.push(h.join("Library").join("pnpm"));
+    dirs.push(PathBuf::from("/opt/local/bin"));
     dirs
 }
 
 fn find_exe(name: &str) -> Option<PathBuf> {
-    let exts: &[&str] = if cfg!(windows) {
-        &[".exe", ".cmd", ".bat"]
-    } else {
-        &[""]
-    };
-    search_dirs().into_iter().find_map(|d| {
-        exts.iter()
-            .map(|e| d.join(format!("{name}{e}")))
-            .find(|p| p.is_file())
-    })
+    search_dirs()
+        .into_iter()
+        .map(|d| d.join(name))
+        .find(|p| p.is_file())
 }
 
-/// The official, signed agy.exe: the configured path if it checks out, else one found on its
-/// own (`where agy`, then the default install folders).
-pub fn antigravity_exe(configured: &str) -> Option<PathBuf> {
-    let configured = configured.trim();
-    if !configured.is_empty() {
-        let p = PathBuf::from(configured);
-        return agentmeter_antigravity::verify(&p).is_ok().then_some(p);
-    }
-    agentmeter_antigravity::discover(&home())
-}
-
-/// `{ claude: { cli, login, supported }, …, antigravity: { …, path } }` for the dashboard.
-/// Looking for agy.exe runs `where`, so call this off the main thread.
-pub fn status(antigravity_path: &str) -> Value {
+/// `{ claude: { cli, login, supported }, … }` for the dashboard.
+pub fn status() -> Value {
     let mut out = serde_json::Map::new();
     for a in &AGENTS {
-        if a.id == "antigravity" {
-            let exe = if cfg!(windows) {
-                antigravity_exe(antigravity_path)
-            } else {
-                None
-            };
-            out.insert(
-                a.id.into(),
-                json!({
-                    "supported": cfg!(windows),
-                    "cli": exe.is_some(),
-                    "login": logged_in(a.id),
-                    "path": exe.map(|p| p.to_string_lossy().into_owned()),
-                }),
-            );
-            continue;
-        }
         out.insert(
             a.id.into(),
             json!({ "supported": true, "cli": find_exe(a.exe).is_some(), "login": logged_in(a.id) }),
@@ -250,92 +177,8 @@ pub fn status(antigravity_path: &str) -> Value {
     Value::Object(out)
 }
 
-fn script(a: &Agent) -> (String, &'static str) {
-    if cfg!(windows) {
-        (cmd_script(a), "cmd")
-    } else {
-        (sh_script(a), "command")
-    }
-}
-
 fn texts(a: &Agent) -> (&'static Msg, &'static str) {
     (&EN, a.hint)
-}
-
-fn cmd_script(a: &Agent) -> String {
-    let (m, hint) = texts(a);
-    // Claude and Antigravity have official installers that need no Node.js.
-    let no_node = if !a.official_win.is_empty() {
-        format!(
-            "echo {}\r\n\
-             powershell -NoProfile -ExecutionPolicy Bypass -Command \"{}\"\r\n\
-             set \"PATH={};%PATH%\"\r\n\
-             goto check\r\n",
-            m.official, a.official_win, a.official_dir_win
-        )
-    } else {
-        format!(
-            "echo {}\r\n\
-             start \"\" https://nodejs.org/\r\n\
-             goto end\r\n",
-            m.need_node
-        )
-    };
-    let s = format!(
-        "@echo off\r\n\
-         chcp 65001 >nul\r\n\
-         title AgentMeter - {name} {title}\r\n\
-         echo [AgentMeter] {name} {connecting}\r\n\
-         echo.\r\n\
-         {official_path}\
-         where {exe} >nul 2>nul\r\n\
-         if not errorlevel 1 goto login\r\n\
-         echo {name}{installing}\r\n\
-         {npm_check}\
-         where npm >nul 2>nul\r\n\
-         if errorlevel 1 goto nonode\r\n\
-         echo npm install -g {npm}\r\n\
-         call npm install -g {npm}\r\n\
-         set \"PATH=%APPDATA%\\npm;%PATH%\"\r\n\
-         goto check\r\n\
-         :nonode\r\n\
-         {no_node}\
-         :check\r\n\
-         where {exe} >nul 2>nul\r\n\
-         if errorlevel 1 (\r\n\
-         echo {failed}\r\n\
-         goto end\r\n\
-         )\r\n\
-         :login\r\n\
-         echo.\r\n\
-         echo {hint}\r\n\
-         echo {done}\r\n\
-         echo.\r\n\
-         call {login}\r\n\
-         :end\r\n",
-        name = a.name,
-        exe = a.exe,
-        npm = a.npm,
-        // no npm package: go straight to the official installer
-        // the official installer may not have added its folder to PATH
-        official_path = if a.official_dir_win.is_empty() {
-            String::new()
-        } else {
-            format!("set \"PATH={};%PATH%\"\r\n", a.official_dir_win)
-        },
-        npm_check = if a.npm.is_empty() {
-            "goto nonode\r\n"
-        } else {
-            ""
-        },
-        login = a.login,
-        title = m.title,
-        connecting = m.connecting,
-        installing = m.installing,
-        failed = m.failed,
-        done = m.done,
-    );
-    s
 }
 
 fn sh_script(a: &Agent) -> String {
@@ -346,7 +189,7 @@ fn sh_script(a: &Agent) -> String {
             m.official, a.official_sh, a.official_dir_sh
         )
     } else {
-        format!("  echo \"{}\"\n  exit 0\n", m.need_node_sh)
+        format!("  echo \"{}\"\n  exit 0\n", m.need_node)
     };
     let s = format!(
         "#!/bin/bash\n\
@@ -380,54 +223,20 @@ fn sh_script(a: &Agent) -> String {
 }
 
 fn open_terminal(path: &Path) -> std::io::Result<()> {
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", "cmd", "/K"])
-            .arg(path)
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()?;
-        Ok(())
-    }
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open")
-            .args(["-a", "Terminal"])
-            .arg(path)
-            .spawn()?;
-        Ok(())
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        for term in ["x-terminal-emulator", "gnome-terminal", "konsole", "xterm"] {
-            let mut c = std::process::Command::new(term);
-            if term == "gnome-terminal" {
-                c.arg("--");
-            } else {
-                c.arg("-e");
-            }
-            if c.arg("bash").arg(path).spawn().is_ok() {
-                return Ok(());
-            }
-        }
-        Err(std::io::Error::other("No terminal found"))
-    }
+    std::process::Command::new("open")
+        .args(["-a", "Terminal"])
+        .arg(path)
+        .spawn()?;
+    Ok(())
 }
 
 /// Start the connect flow for one agent; returns once the terminal is open.
 pub fn connect(app: &AppHandle, id: &str) -> Result<(), String> {
     let a = agent(id).ok_or("This agent has no login to connect")?;
-    if a.id == "antigravity" && !cfg!(windows) {
-        return Err("Antigravity collection is Windows-only for now".into());
-    }
     let dir = app.state::<AppState>().data_dir.join("setup");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let (body, ext) = script(a);
-    let path = dir.join(format!("connect-{}.{ext}", a.id));
-    std::fs::write(&path, body).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
+    let path = dir.join(format!("connect-{}.command", a.id));
+    std::fs::write(&path, sh_script(a)).map_err(|e| e.to_string())?;
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
@@ -452,7 +261,7 @@ fn watch(app: AppHandle, id: &'static str) {
                     .send_usage(UsageCmd::Refresh { force: true });
                 let _ = app.emit(
                     "event",
-                    json!({ "type": "setup", "agent": id, "status": status(&app.state::<AppState>().settings().provider("antigravity").antigravity_path) }),
+                    json!({ "type": "setup", "agent": id, "status": status() }),
                 );
                 return;
             }
@@ -472,23 +281,13 @@ mod tests {
             let sh = sh_script(a);
             let p = dir.join(format!("{}.sh", a.id));
             std::fs::write(&p, &sh).unwrap();
-            if cfg!(unix) {
-                let ok = std::process::Command::new("bash")
-                    .arg("-n")
-                    .arg(&p)
-                    .status()
-                    .unwrap();
-                assert!(ok.success(), "bash syntax: {}", a.id);
-            }
-            let cmd = cmd_script(a);
-            assert!(cmd.contains(&format!("call {}", a.login)));
-            assert!(
-                !cmd.lines().any(|l| l.starts_with(' ')),
-                "cmd lines are flush left"
-            );
-            if std::env::var_os("SHOW_SCRIPTS").is_some() {
-                println!("==== {}.cmd\n{}\n==== {}.sh\n{}", a.id, cmd, a.id, sh);
-            }
+            let ok = std::process::Command::new("bash")
+                .arg("-n")
+                .arg(&p)
+                .status()
+                .unwrap();
+            assert!(ok.success(), "bash syntax: {}", a.id);
+            assert!(sh.contains(a.login));
         }
     }
 }

@@ -231,19 +231,10 @@ pub fn open_url(app: AppHandle, url: String) {
 /// webview's autoplay rules never swallow it.
 #[tauri::command]
 pub fn meme_sound() {
-    #[cfg(target_os = "windows")]
-    unsafe {
-        use windows_sys::Win32::System::Diagnostics::Debug::MessageBeep;
-        use windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONASTERISK;
-        MessageBeep(MB_ICONASTERISK);
-    }
     // a built-in system sound, played without waiting for it to finish
-    #[cfg(target_os = "macos")]
-    {
-        let _ = std::process::Command::new("/usr/bin/afplay")
-            .arg("/System/Library/Sounds/Glass.aiff")
-            .spawn();
-    }
+    let _ = std::process::Command::new("/usr/bin/afplay")
+        .arg("/System/Library/Sounds/Glass.aiff")
+        .spawn();
 }
 
 #[tauri::command]
@@ -273,33 +264,10 @@ pub fn changelog() -> &'static str {
     include_str!("../../CHANGELOG.md")
 }
 
-/// async: looking for agy.exe runs `where` and checks its signature.
+/// async: checking the CLIs and the Keychain runs child processes.
 #[tauri::command]
-pub async fn setup_status(app: AppHandle) -> Value {
-    let path = app
-        .state::<AppState>()
-        .settings()
-        .provider("antigravity")
-        .antigravity_path;
-    crate::setup::status(&path)
-}
-
-/// "Browse…": pick agy.exe by hand. Returns its path once it checks out as the official,
-/// Google-signed CLI (None if the dialog was closed). async: the dialog blocks.
-#[tauri::command]
-pub async fn antigravity_pick(app: AppHandle) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    let picked = app
-        .dialog()
-        .file()
-        .set_title("agy.exe")
-        .add_filter("agy.exe", &["exe"])
-        .blocking_pick_file();
-    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
-        return Ok(None);
-    };
-    agentmeter_antigravity::verify(&path)?;
-    Ok(Some(path.to_string_lossy().into_owned()))
+pub async fn setup_status() -> Value {
+    crate::setup::status()
 }
 
 /// The dashboard's usage receipt as a PNG (`data:image/png;base64,…`) → the clipboard image.
@@ -408,7 +376,6 @@ pub fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static 
         changelog,
         setup_status,
         setup_connect,
-        antigravity_pick,
         qwen_pick,
         receipt_copy_png,
         receipt_save_png

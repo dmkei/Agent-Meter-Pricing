@@ -1,6 +1,5 @@
 //! Usage collection: providers → ledger → snapshot.
 
-pub mod antigravity;
 pub mod claude;
 pub mod codex;
 pub mod common;
@@ -39,7 +38,7 @@ pub struct ProviderSnapshot {
     pub scan_error: Option<String>,
     pub command_error: Option<String>,
     pub log_files: usize,
-    /// The executable AgentMeter runs for this agent (Antigravity's agy.exe), when found.
+    /// The executable AgentMeter runs for this agent , when one is run.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub exe_path: Option<String>,
     pub limits_at: Option<i64>,
@@ -112,7 +111,6 @@ impl UsageService {
             Box::new(claude::Claude::default()),
             Box::new(codex::Codex::default()),
             Box::new(gemini::Gemini),
-            Box::new(antigravity::Antigravity::default()),
             Box::new(grok::Grok),
             Box::new(minimax::MiniMax),
             Box::new(zai::Zai),
@@ -378,8 +376,8 @@ impl UsageService {
         out
     }
 
-    /// Test / debug access: swap in a provider with the same id (Antigravity with a scripted
-    /// CLI, so its polling can be tested on any platform).
+    /// Test / debug access: swap in a provider with the same id (a scripted
+    /// stand-in, for tests).
     pub fn replace_provider(&mut self, provider: Box<dyn Provider>) {
         if let Some(p) = self.providers.iter_mut().find(|p| p.id() == provider.id()) {
             *p = provider;

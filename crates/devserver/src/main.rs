@@ -73,12 +73,7 @@ fn main() {
 }
 
 fn open_browser(url: &str) {
-    #[cfg(target_os = "windows")]
-    let r = Command::new("cmd").args(["/C", "start", "", url]).spawn();
-    #[cfg(target_os = "macos")]
     let r = Command::new("open").arg(url).spawn();
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let r = Command::new("xdg-open").arg(url).spawn();
     if r.is_err() {
         println!("   Open {url} in your browser.");
     }

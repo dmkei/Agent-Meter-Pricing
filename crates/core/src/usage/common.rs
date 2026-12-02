@@ -157,7 +157,7 @@ pub struct ProviderState {
     pub project_at: Option<i64>,
     /// Recent `(ts, usedPercent)` observations per window id, for the burn rate.
     pub samples: BTreeMap<String, Vec<(i64, f64)>>,
-    /// The agent's executable in use, when we run it (Antigravity's agy.exe).
+    /// The agent's executable in use, when we run it.
     #[serde(default)]
     pub exe_path: Option<String>,
     /// The agent is on this computer (its home folder or its command), whether or not it has
@@ -443,14 +443,6 @@ pub fn apply_resets(windows: Vec<UsageWindow>, now: i64) -> Vec<UsageWindow> {
 /// Run a user command (through the shell) with a timeout and parse its JSON output.
 pub fn run_command(command: &str, timeout: Duration) -> Result<Value, String> {
     use wait_timeout::ChildExt;
-    #[cfg(target_os = "windows")]
-    let mut cmd = {
-        use std::os::windows::process::CommandExt;
-        let mut c = Command::new("cmd");
-        c.args(["/C", command]).creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        c
-    };
-    #[cfg(not(target_os = "windows"))]
     let mut cmd = {
         let mut c = Command::new("sh");
         c.args(["-c", command]);

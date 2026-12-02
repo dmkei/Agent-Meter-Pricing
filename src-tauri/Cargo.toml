@@ -1,6 +1,6 @@
 [package]
 name = "agentmeter"
-description = "AgentMeter — usage monitor for Claude Code, Codex, Gemini CLI, Antigravity and Grok"
+description = "AgentMeter — usage monitor for Claude Code, Codex, Gemini CLI and Grok"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,7 +14,6 @@ crate-type = ["rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-agentmeter-antigravity = { path = "../crates/antigravity" }
 agentmeter-core = { path = "../crates/core" }
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-notification = "2"
@@ -28,13 +27,10 @@ serde_json = "1"
 ureq = { version = "2", default-features = false, features = ["tls", "native-certs", "gzip"] }
 sysinfo = { version = "0.33", default-features = false, features = ["system"] }
 tauri-plugin-dialog = "2"
-# The usage receipt: PNG → the OS clipboard (Windows · macOS) and → a file the user picks
+# The usage receipt: PNG → the OS clipboard (macOS) and → a file the user picks
 arboard = "3"
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png"] }
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Diagnostics_Debug", "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging"] }
 
 [features]
 # Serve the bundled ui/ folder (also for plain `cargo build`; `cargo tauri dev` drops it

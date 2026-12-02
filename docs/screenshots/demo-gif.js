@@ -31,7 +31,7 @@ const SCALE = 1200 / 880;
 
 const TEXT = {
   en: {
-    a: ['Docked right next to the taskbar clock', 'Claude, Codex, Gemini, Antigravity and Grok in one line'],
+    a: ['Docked right next to the taskbar clock', 'Claude, Codex, Gemini and Grok in one line'],
     b: ['Remaining, time to reset, run-out forecast', 'Numbers and bars follow along as you work'],
     c: ['Press PageUp for the card', 'With tokens and cost in detail'],
     d: ['PageUp again: back to the strip', 'Quietly docked next to the clock'],
@@ -259,22 +259,12 @@ function stageApi(desk) {
         a.exhaustBeforeReset = false;
         p.tokens.lastEventAt = now - 15000;
       }
-      if (p.id === 'antigravity') {
-        const a = w('5h');
-        a.usedPercent = 54 + (11 / 60) * t;
-        a.resetsAt = now + 3 * HOUR + 12 * MIN - t * MIN;
-        a.elapsed = 1 - (a.resetsAt - now) / (300 * MIN);
-        const b = w('7d');
-        b.usedPercent = 29 + (0.5 / 60) * t * 4;
-        b.resetsAt = now + 5 * 24 * HOUR + 7 * HOUR - t * MIN;
-        b.elapsed = 1 - (b.resetsAt - now) / (10080 * MIN);
-      }
       if (p.id === 'grok') {
         w('5h').usedPercent = 13 + (4 / 60) * t;
       }
       p.limitsAt = now - 20000;
     };
-    for (const api of frames()) for (const id of ['claude', 'codex', 'gemini', 'antigravity', 'grok']) api.__patchProvider(id, patch);
+    for (const api of frames()) for (const id of ['claude', 'codex', 'gemini', 'grok']) api.__patchProvider(id, patch);
     $('h1').textContent = f.cap[0];
     $('p').textContent = f.cap[1];
     $('cap').classList.toggle('small', !!f.small && !f.dashCap);
@@ -402,7 +392,7 @@ function segments(T) {
     // ③ PageUp: the strip sinks, the card rises, the camera pulls back onto the card's top
     S('PageUp', 0.3, ['zr', 'zr'], T.c, { key: [1, 1] }),
     S('to card', 0.72, ['zr', 'cardTop'], T.c, { mode: [0, 1], key: [1, 1], down: 0.27 }),
-    // the card, big: a beat on Claude and Codex, a quick pan down to Gemini, Antigravity and Grok
+    // the card, big: a beat on Claude and Codex, a quick pan down to Gemini and Grok
     S('card top', 0.4, ['cardTop', 'cardTop'], T.c, { ...C, dt: 1.6, key: [1, 0] }),
     S('card pan', 1.8, ['cardTop', 'cardBot'], T.c, { ...C, dt: 7.2 }),
     S('card bottom', 0.3, ['cardBot', 'cardBot'], T.c, { ...C, dt: 1.2 }),
