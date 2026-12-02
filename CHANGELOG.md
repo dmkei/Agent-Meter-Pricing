@@ -18,3 +18,4 @@
 - Costs can now be shown in USD, CAD or both (live USD → CAD rate); the KRW option is gone
 - Removed the Korean font choices; the app uses the Mac system font
 - Analytics shows the total for the chosen range, and the All range lines up agents with different history lengths by date
+- Click the menu bar icon to show or hide the widget; right-click it for the menu

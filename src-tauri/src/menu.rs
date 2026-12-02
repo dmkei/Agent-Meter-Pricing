@@ -8,7 +8,7 @@ use agentmeter_core::settings::CAN_DOCK;
 use serde_json::json;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuBuilder, MenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
 const TRAY_ID: &str = "agentmeter";
@@ -188,9 +188,21 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         .icon(app_icon(app))
         .tooltip("AgentMeter")
         .menu(&tray_menu(app)?)
-        // menu bar items open their menu on a click
-        .show_menu_on_left_click(true)
+        // left click shows/hides the widget, right click opens the menu
+        .show_menu_on_left_click(false)
         .on_menu_event(|app, e| handle_menu(app, e.id().as_ref()))
+        .on_tray_icon_event(|tray, e| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = e
+            {
+                let app = tray.app_handle();
+                let visible = app.state::<AppState>().settings().widget_visible;
+                update_settings(app, json!({ "widgetVisible": !visible }));
+            }
+        })
         .build(app)?;
     Ok(())
 }
