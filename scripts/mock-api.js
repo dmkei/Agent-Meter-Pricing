@@ -197,7 +197,7 @@
       { task: 'Big refactors, hard debugging, design', model: 'Opus' },
     ],
     moods: true, planFees: {}, trayGauge: true,
-    launchAtLogin: false, autoUpdate: true, pollLogsSec: 15, pollApiSec: 180,
+    launchAtLogin: false, autoUpdate: false, pollLogsSec: 15, pollApiSec: 180,
     providers: {
       claude: provider({}),
       codex: provider({}),

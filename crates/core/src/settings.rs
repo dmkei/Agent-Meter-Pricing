@@ -346,7 +346,8 @@ impl Default for Settings {
             plan_fees: BTreeMap::new(),
             tray_gauge: true,
             launch_at_login: false,
-            auto_update: true,
+            // off: the update feed still points at the original project's releases
+            auto_update: false,
             update_silent: false,
             poll_logs_sec: 15,
             poll_api_sec: 180,
