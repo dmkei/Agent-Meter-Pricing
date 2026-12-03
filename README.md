@@ -120,7 +120,7 @@ Pick a theme in Dashboard → **Appearance**. Every value stays within safe rang
    widget in either layout (strip or card). `PageUp` switches them (`fn` + `↑` on a MacBook keyboard), and
    *Always on top* is in the widget's right-click menu.
 
-On a Mac, Claude Code's login is read from the **Keychain** (`Claude Code-credentials`), so macOS may ask once
+On a Mac, Claude Code's login is read from the **Keychain** (`Claude Code-credentials`). When that login expires, AgentMeter renews it and saves it back to the same Keychain item, so macOS may ask once
 whether AgentMeter may use it: choose **Always Allow**. Until you do, Claude shows no limit bars.
 
 Patch notes are in [CHANGELOG.md](CHANGELOG.md). Self-updates are off by default, and this fork publishes no releases.

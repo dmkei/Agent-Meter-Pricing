@@ -19,3 +19,4 @@
 - Removed the Korean font choices; the app uses the Mac system font
 - Analytics shows the total for the chosen range, and the All range lines up agents with different history lengths by date
 - Added a hide button on the widget (next to ⚙); Shift+PageUp brings it back
+- Claude limits no longer disappear when the Claude Code login in Keychain expires: the app renews it and saves it back to Keychain

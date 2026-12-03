@@ -3,7 +3,7 @@
 //! * Limits: `GET https://api.anthropic.com/api/oauth/usage` with the OAuth token Claude Code
 //!   stores in `<config>/.credentials.json` (or the macOS Keychain).
 //! * Expired token: refreshed here the way Claude Code does it, and written back to the same
-//!   file. Claude Code sessions inside the Claude desktop app sign in on their own and never
+//!   file or Keychain item. Claude Code sessions inside the Claude desktop app sign in on their own and never
 //!   touch that file, so without this the limits went blank a few hours after the last
 //!   terminal `claude` run. Only once the token has actually expired: a running Claude Code
 //!   renews it a few minutes early, so the two don't race.
@@ -99,11 +99,74 @@ pub struct Claude {
     dead_refresh: Option<String>,
 }
 
-/// The login as stored: the `claudeAiOauth` object, plus the file it came from (None for
-/// the macOS Keychain, which this app doesn't write to).
+/// The login as stored: the `claudeAiOauth` object, plus where it came from.
 struct Creds {
     oauth: Value,
-    file: Option<(PathBuf, Value)>,
+    store: Store,
+}
+
+/// Where a login lives, with the whole stored JSON so other keys survive a write.
+enum Store {
+    File(PathBuf, Value),
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    Keychain { account: String, whole: Value },
+}
+
+#[cfg(target_os = "macos")]
+const KEYCHAIN_SERVICE: &str = "Claude Code-credentials";
+
+/// The Keychain item's account name (Claude Code uses the macOS user name).
+#[cfg(target_os = "macos")]
+fn keychain_account() -> Option<String> {
+    let out = std::process::Command::new("security")
+        .args(["find-generic-password", "-s", KEYCHAIN_SERVICE])
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let line = text.lines().find(|l| l.trim_start().starts_with("\"acct\""))?;
+    let v = line.split_once("=\"")?.1.strip_suffix('"')?;
+    Some(v.to_string())
+}
+
+/// Save the login back to Claude Code's Keychain item, the way Claude Code itself does:
+/// `security -i` with the value hex-encoded on stdin, so the token never shows up in the
+/// process list. Read back afterwards to make sure the new token really landed.
+#[cfg(target_os = "macos")]
+fn keychain_save(account: &str, whole: &Value, token: &str) -> Result<(), String> {
+    use std::io::Write;
+    if account.is_empty()
+        || !account
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-@".contains(c))
+    {
+        return Err("Unexpected Keychain account name".into());
+    }
+    let data = serde_json::to_vec(whole).map_err(|e| e.to_string())?;
+    let hex: String = data.iter().map(|b| format!("{b:02x}")).collect();
+    let cmd = format!(
+        "add-generic-password -U -a \"{account}\" -s \"{KEYCHAIN_SERVICE}\" -X {hex}\n"
+    );
+    let mut child = std::process::Command::new("security")
+        .arg("-i")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(cmd.as_bytes()).map_err(|e| e.to_string())?;
+    }
+    child.wait().map_err(|e| e.to_string())?;
+    let back = std::process::Command::new("security")
+        .args(["find-generic-password", "-s", KEYCHAIN_SERVICE, "-w"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    let saved: Value = serde_json::from_slice(&back.stdout).unwrap_or(Value::Null);
+    if str_of(saved.pointer("/claudeAiOauth/accessToken")) == Some(token) {
+        Ok(())
+    } else {
+        Err("Keychain didn't take the renewed login".into())
+    }
 }
 
 /// Replace a JSON file in one step (temp file + rename), private to the user on Unix.
@@ -147,7 +210,7 @@ impl Claude {
                     if str_of(v.pointer("/claudeAiOauth/accessToken")).is_some() {
                         return Some(Creds {
                             oauth: v.get("claudeAiOauth").cloned()?,
-                            file: Some((path, v)),
+                            store: Store::File(path, v),
                         });
                     }
                 }
@@ -159,7 +222,7 @@ impl Claude {
                 .args([
                     "find-generic-password",
                     "-s",
-                    "Claude Code-credentials",
+                    KEYCHAIN_SERVICE,
                     "-w",
                 ])
                 .output()
@@ -167,9 +230,12 @@ impl Claude {
             if out.status.success() {
                 let v: Value = serde_json::from_slice(&out.stdout).ok()?;
                 if str_of(v.pointer("/claudeAiOauth/accessToken")).is_some() {
+                    let account = keychain_account()
+                        .or_else(|| ctx.env.var("USER").map(String::from))
+                        .unwrap_or_default();
                     return Some(Creds {
                         oauth: v.get("claudeAiOauth").cloned()?,
-                        file: None,
+                        store: Store::Keychain { account, whole: v },
                     });
                 }
             }
@@ -181,9 +247,6 @@ impl Claude {
     /// keeps them, so Claude Code picks up the same login next time it runs.
     fn refresh(&mut self, ctx: &mut Ctx, creds: &mut Creds, now: i64) -> Result<(), String> {
         const RELOGIN: &str = "Login expired. Use Connect to log in again";
-        let Some((path, whole)) = creds.file.as_mut() else {
-            return Err("Token expired. Run claude once in a terminal to renew it".into());
-        };
         let Some(rt) = str_of(creds.oauth.get("refreshToken")).map(String::from) else {
             return Err(RELOGIN.into());
         };
@@ -230,11 +293,7 @@ impl Claude {
                     let list: Vec<Value> = scope.split_whitespace().map(Value::from).collect();
                     o.insert("scopes".into(), Value::Array(list));
                 }
-                whole["claudeAiOauth"] = creds.oauth.clone();
-                let data = serde_json::to_vec(whole).map_err(|e| e.to_string())?;
-                write_private(path, &data)
-                    .map_err(|e| format!("Couldn't save the renewed login: {e}"))?;
-                return Ok(());
+                return Self::save(creds);
             }
             let code = str_of(j.get("error")).unwrap_or_default();
             if code == "invalid_grant" || r.status == 401 {
@@ -245,6 +304,27 @@ impl Claude {
             last = format!("{} {}", r.status, code);
         }
         Err(format!("Login refresh failed ({last})"))
+    }
+
+    /// Write the renewed login back where it came from.
+    fn save(creds: &mut Creds) -> Result<(), String> {
+        let oauth = creds.oauth.clone();
+        match &mut creds.store {
+            Store::File(path, whole) => {
+                whole["claudeAiOauth"] = oauth;
+                let data = serde_json::to_vec(whole).map_err(|e| e.to_string())?;
+                write_private(path, &data)
+                    .map_err(|e| format!("Couldn't save the renewed login: {e}"))
+            }
+            #[cfg(target_os = "macos")]
+            Store::Keychain { account, whole } => {
+                whole["claudeAiOauth"] = oauth;
+                let token = str_of(creds.oauth.get("accessToken")).unwrap_or_default();
+                keychain_save(account, whole, token)
+            }
+            #[cfg(not(target_os = "macos"))]
+            Store::Keychain { .. } => Err("Keychain is macOS only".into()),
+        }
     }
 }
 
