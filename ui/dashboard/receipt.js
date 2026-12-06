@@ -62,64 +62,91 @@
     '$' + (Math.abs(v) >= 10000 ? Math.round(v).toLocaleString('en-US') : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const cad = (v) => 'CA$' + (v * (U.money.rate || 1.4)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  function stats(S, period) {
+  function receiptRange(period, date, now) {
+    const current = new Date(now);
+    const today = dayKey(current);
+    if (period === 'all') return { from: '', to: today, days: 0 };
+    if (period === 'week') {
+      current.setDate(current.getDate() - 6);
+      return { from: dayKey(current), to: today, days: 7 };
+    }
+    if (period === 'day' || period === 'today') {
+      const day = period === 'day' && date && date <= today ? date : today;
+      return { from: day, to: day, days: 1 };
+    }
+    if (period === 'lastMonth') current.setMonth(current.getMonth() - 1, 1);
+    const month = period === 'pickMonth' && date && date <= today.slice(0, 7) ? date : dayKey(current).slice(0, 7);
+    const [year, monthNumber] = month.split('-').map(Number);
+    const to = month === today.slice(0, 7) ? today : dayKey(new Date(year, monthNumber, 0));
+    return { from: month + '-01', to, days: Number(to.slice(-2)) };
+  }
+
+  function stats(S, period, date) {
     const usage = S.usage || { providers: [] };
     const settings = S.settings || {};
     const now = Date.now();
-    const month = dayKey(now).slice(0, 7);
-    const days = period === 'today' ? 1 : period === 'week' ? 7 : new Date(now).getDate();
+    const range = receiptRange(period, date, now);
     const rows = [];
+    const models = new Map();
+    const addModel = (name, w) => models.set(name, (models.get(name) || 0) + w);
     for (const p of usage.providers || []) {
-      if (p.enabled === false || !U.hasTokens(p.id)) continue;
+      if (!U.hasTokens(p.id)) continue;
       const t = p.tokens || {};
       let tokens = 0;
       let cost = 0;
-      if (period === 'today') {
-        tokens = t.today || 0;
-        cost = t.costToday || 0;
+      if (period === 'all') {
+        tokens = t.allTime || 0;
+        cost = t.costAll || 0;
+        for (const m of t.modelsAll || []) addModel(m.name, m.w);
       } else if (period === 'week') {
         tokens = t.week || 0;
         cost = t.costWeek || 0;
+        for (const m of t.modelsWeek || t.models || []) addModel(m.name, m.w);
       } else {
         for (const d of p.history || []) {
-          if (String(d.day).startsWith(month)) {
+          if (d.day >= range.from && d.day <= range.to) {
             tokens += d.w || 0;
             cost += d.cost || 0;
+            for (const [name, m] of Object.entries(d.models || {})) addModel(name, m.w);
           }
         }
+        if (range.from === dayKey(now) && range.from === range.to) {
+          tokens = t.today ?? tokens;
+          cost = t.costToday ?? cost;
+        }
       }
-      if (tokens > 0) rows.push({ p, tokens, cost, fee: planFee(p, settings) });
+      if (tokens > 0 || cost > 0) rows.push({ p, tokens, cost, fee: planFee(p, settings) });
     }
     rows.sort((a, b) => b.tokens - a.tokens);
     const tokens = rows.reduce((a, r) => a + r.tokens, 0);
     const cost = rows.reduce((a, r) => a + r.cost, 0);
     const fee = rows.reduce((a, r) => a + r.fee, 0);
-    const feeCost = fee * (days / 30);
-    const models = [];
-    for (const r of rows) for (const m of (r.p.tokens && r.p.tokens.models) || []) models.push({ name: m.name, w: m.w || 0 });
-    models.sort((a, b) => b.w - a.w);
-    const topModels = models.slice(0, MAX_MODELS);
+    const feeCost = fee * (range.days / 30);
+    const topModels = Array.from(models, ([name, w]) => ({ name, w }))
+      .filter((m) => m.w > 0).sort((a, b) => b.w - a.w).slice(0, MAX_MODELS);
     return {
       period,
-      now,
+      range,
       rows,
       tokens,
       cost,
       fee,
       feeCost,
       roi: feeCost > 0 ? cost / feeCost : null,
-      days,
+      days: range.days,
       topModels,
       modelTotal: topModels.reduce((a, m) => a + m.w, 0) || 1,
     };
   }
 
-  function periodLabel(period, now) {
-    const fmt = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
-    const d = new Date(now);
-    if (period === 'today') return fmt(d);
-    const from = period === 'week' ? new Date(now - 6 * U.DAY) : new Date(d.getFullYear(), d.getMonth(), 1);
-    return `${fmt(from)} – ${fmt(d)}`;
+  function periodLabel(period, range) {
+    if (period === 'all') return tr('rc.all');
+    if (period === 'week') return tr('rc.week');
+    const fmt = (day, year) => new Date(day + 'T12:00:00').toLocaleDateString('en-US', {
+      month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}),
+    });
+    if (range.from === range.to) return fmt(range.to, true);
+    return fmt(range.from, false) + ' – ' + fmt(range.to, true);
   }
 
   // ---------------------------------------------------------------- drawing
@@ -189,8 +216,8 @@
     return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
   }
 
-  function paint(S, period) {
-    const d = stats(S, period);
+  function paint(S, period, date) {
+    const d = stats(S, period, date);
     const accent = accentOf(S);
     const scratch = document.createElement('canvas');
     scratch.width = W * SS;
@@ -225,7 +252,7 @@
     c.fillText('PERIOD', PAD, y + 8);
     c.fillStyle = INK;
     c.font = `600 11.5px ${FONT}`;
-    c.fillText(periodLabel(period, d.now), PAD, y + 24);
+    c.fillText(periodLabel(period, d.range), PAD, y + 24);
     c.textAlign = 'right';
     c.fillStyle = FAINT;
     c.font = `500 8px ${FONT}`;
@@ -257,42 +284,44 @@
     dotted(c, y);
     y += 20;
 
-    // vs subscription
-    c.fillStyle = DIM;
-    c.font = `600 8px ${FONT}`;
-    c.fillText('VS SUBSCRIPTION', PAD, y + 8);
-    if (d.roi) {
-      c.fillStyle = accent;
-      c.font = `700 26px ${MONO}`;
-      c.fillText(`${d.roi.toFixed(1)}×`, PAD, y + 34);
-      c.textAlign = 'right';
-      c.fillStyle = INK;
-      c.font = `600 10.5px ${MONO}`;
-      c.fillText(`${usd(d.fee)}/mo`, W - PAD, y + 20);
-      c.fillStyle = FAINT;
-      c.font = `500 9px ${MONO}`;
-      c.fillText(`${d.days}d = ${usd(d.feeCost)}`, W - PAD, y + 34);
-      const saved = d.cost - d.feeCost;
-      if (saved > 0) {
+    if (period !== 'all') {
+      // vs subscription
+      c.fillStyle = DIM;
+      c.font = `600 8px ${FONT}`;
+      c.fillText('VS SUBSCRIPTION', PAD, y + 8);
+      if (d.roi) {
         c.fillStyle = accent;
-        c.font = `600 9.5px ${MONO}`;
-        c.fillText(`saved ${usd(saved)}`, W - PAD, y + 48);
+        c.font = `700 26px ${MONO}`;
+        c.fillText(`${d.roi.toFixed(1)}×`, PAD, y + 34);
+        c.textAlign = 'right';
+        c.fillStyle = INK;
+        c.font = `600 10.5px ${MONO}`;
+        c.fillText(`${usd(d.fee)}/mo`, W - PAD, y + 20);
+        c.fillStyle = FAINT;
+        c.font = `500 9px ${MONO}`;
+        c.fillText(`${d.days}d = ${usd(d.feeCost)}`, W - PAD, y + 34);
+        const saved = d.cost - d.feeCost;
+        if (saved > 0) {
+          c.fillStyle = accent;
+          c.font = `600 9.5px ${MONO}`;
+          c.fillText(`saved ${usd(saved)}`, W - PAD, y + 48);
+        }
+        c.textAlign = 'left';
+      } else {
+        c.fillStyle = FAINT;
+        c.font = `600 22px ${MONO}`;
+        c.fillText('—', PAD, y + 34);
+        c.textAlign = 'right';
+        c.fillStyle = FAINT;
+        c.font = `500 9px ${FONT}`;
+        c.fillText('plan fee not set', W - PAD, y + 30);
+        c.textAlign = 'left';
       }
-      c.textAlign = 'left';
-    } else {
-      c.fillStyle = FAINT;
-      c.font = `600 22px ${MONO}`;
-      c.fillText('—', PAD, y + 34);
-      c.textAlign = 'right';
-      c.fillStyle = FAINT;
-      c.font = `500 9px ${FONT}`;
-      c.fillText('plan fee not set', W - PAD, y + 30);
-      c.textAlign = 'left';
-    }
-    y += 60;
+      y += 60;
 
-    dotted(c, y);
-    y += 20;
+      dotted(c, y);
+      y += 20;
+    }
 
     // top agents
     const barW = W - PAD * 2;
@@ -338,7 +367,7 @@
     y += 20;
     c.fillStyle = DIM;
     c.font = `600 8px ${FONT}`;
-    c.fillText('MODEL MIX · 7D', PAD, y + 8);
+    c.fillText('MODEL MIX', PAD, y + 8);
     c.textAlign = 'right';
     c.fillText('SHARE', W - PAD, y + 8);
     c.textAlign = 'left';
@@ -417,7 +446,7 @@
   function tweet(d) {
     const x = d.roi ? d.roi.toFixed(1) : '';
     return tr(d.roi ? 'rc.tweet' : 'rc.tweetNoRoi', {
-      period: tr(`rc.${d.period}`),
+      period: periodLabel(d.period, d.range),
       tokens: U.fmtInt(d.tokens),
       cost: U.fmtMoney(d.cost),
       x,
@@ -447,12 +476,19 @@
   }
 
   function syncPeriod() {
-    live.el.querySelectorAll('[data-rc-period]').forEach((b) => b.classList.toggle('active', b.dataset.rcPeriod === live.period));
+    for (const button of live.el.querySelectorAll('[data-rc-period]')) {
+      const active = button.dataset.rcPeriod === live.period;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    }
+    live.el.querySelector('#rc-day').hidden = live.period !== 'day';
+    live.el.querySelector('#rc-month').hidden = live.period !== 'pickMonth';
   }
 
   function draw() {
     const { S, el } = live;
-    const d = paint(S, live.period);
+    const date = el.querySelector(live.period === 'day' ? '#rc-day' : '#rc-month').value;
+    const d = paint(S, live.period, date);
     live.data = d;
     const img = el.querySelector('#rc-img');
     img.src = d.dataUrl;
@@ -460,6 +496,10 @@
     const box = el.querySelector('#rc-fees');
     if (!d.rows.length) {
       box.innerHTML = `<div class="rc-empty">${esc(tr('rc.noUsage'))}</div>`;
+      return;
+    }
+    if (live.period === 'all') {
+      box.innerHTML = '';
       return;
     }
     box.innerHTML =
@@ -473,15 +513,23 @@
         .join('');
   }
 
-  async function shareX() {
+  async function share(platform) {
+    const { data } = live;
+    const threads = platform === 'threads';
+    const url = new URL(threads ? 'https://www.threads.com/intent/post' : 'https://twitter.com/intent/tweet');
+    url.searchParams.set('text', tweet(data));
+    url.searchParams.set('url', GITHUB);
     try {
-      await toClipboard(live.data.dataUrl);
-      toast(tr('rc.copied'));
+      await toClipboard(data.dataUrl);
+      toast(tr(threads ? 'rc.threadsCopied' : 'rc.copied'));
     } catch (_) {
       toast(tr('rc.copyFail'));
     }
-    const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(tweet(live.data))}&url=${encodeURIComponent(GITHUB)}`;
-    api().openUrl(url);
+    try {
+      await api().openUrl(url.toString());
+    } catch (_) {
+      toast(tr('rc.shareFail'));
+    }
   }
 
   async function copyOnly() {
@@ -515,23 +563,27 @@
 
   function onClick(e) {
     if (!live) return;
-    const per = e.target.closest('[data-rc-period]');
-    if (per) {
-      live.period = per.dataset.rcPeriod;
+    if (e.target.closest('[data-close]') || e.target.id === 'receipt-modal') return close();
+    const period = e.target.closest('[data-rc-period]');
+    if (period) {
+      live.period = period.dataset.rcPeriod;
       syncPeriod();
       draw();
       return;
     }
-    if (e.target.closest('[data-close]') || e.target.id === 'receipt-modal') return close();
     const b = e.target.closest('[data-rc]');
     if (!b) return;
-    if (b.dataset.rc === 'x') shareX();
+    if (b.dataset.rc === 'x' || b.dataset.rc === 'threads') share(b.dataset.rc);
     if (b.dataset.rc === 'save') save();
     if (b.dataset.rc === 'copy') copyOnly();
   }
 
   function onChange(e) {
     if (!live) return;
+    if (e.target.id === 'rc-day' || e.target.id === 'rc-month') {
+      if (e.target.value && e.target.validity.valid) draw();
+      return;
+    }
     const input = e.target.closest('[data-fee]');
     if (!input) return;
     const id = input.dataset.fee;
@@ -557,6 +609,23 @@
     if (!el) return;
     if (live) close();
     live = { S, opts, period: 'week', el, data: null };
+    const today = dayKey(Date.now());
+    const day = el.querySelector('#rc-day');
+    day.max = today;
+    day.value = today;
+    const currentMonth = today.slice(0, 7);
+    const months = new Set([currentMonth]);
+    for (const p of S.usage?.providers || []) {
+      for (const d of p.history || []) {
+        if (d.w > 0 || d.cost > 0) months.add(d.day.slice(0, 7));
+      }
+    }
+    const picker = el.querySelector('#rc-month');
+    picker.replaceChildren(...Array.from(months).sort().reverse().map((month) => {
+      const label = new Date(month + '-01T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+      return new Option(label, month);
+    }));
+    picker.value = currentMonth;
     el.hidden = false;
     syncPeriod();
     draw();

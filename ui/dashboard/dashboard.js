@@ -23,6 +23,7 @@
   if (startWithNotes) page = 'general';
   const ui = {
     metric: 'tokens',
+    spendView: 'total',
     range: 30,
     agents: new Set(['claude', 'codex', 'gemini', 'grok', 'minimax', 'zai', 'qwen', 'deepseek']),
     displayTab: S.settings.mode === 'floating' ? 'floating' : 'taskbar',
@@ -154,6 +155,37 @@
     return `<div class="spark"><div class="ct"><span>${esc(tr('spark.title'))}</span><span>${esc(tr('spark.max', { n: U.fmtNum(max) }))}</span></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(tr('spark.aria', { name: p.name }))}">${bars}</svg></div>`;
   }
 
+  function apiSpend(list) {
+    const total = list.reduce((sum, p) => sum + (p.tokens?.costAll || 0), 0);
+    const tabs = [['total', 'ov.spendTotal'], ['models', 'ov.spendModels']]
+      .map(([value, label]) => {
+        const active = ui.spendView === value;
+        return '<button class="' + (active ? 'active' : '') + '" aria-pressed="' + active +
+          '" data-act="spend-view" data-value="' + value + '">' + esc(tr(label)) + '</button>';
+      }).join('');
+    let body = '<div class="v">' + U.fmtMoneyHtml(total) + '</div><div class="s">' + esc(allSince(list)) + '</div>';
+    if (ui.spendView === 'models') {
+      const rows = list.flatMap((p) => {
+        const models = (p.tokens?.modelsAll || []).filter((m) => m.w > 0 || m.cost > 0);
+        const tokens = (p.tokens?.allTime || 0) - models.reduce((sum, m) => sum + m.w, 0);
+        const cost = (p.tokens?.costAll || 0) - models.reduce((sum, m) => sum + m.cost, 0);
+        const entries = models.map((m) => ({ ...m, name: m.name === '(unknown)' ? tr('ov.unattributed') : m.name }));
+        if (tokens > 0 || cost > 0.000001) entries.push({ name: tr('ov.legacyUsage'), w: Math.max(0, tokens), cost: Math.max(0, cost) });
+        return entries.map((m) => ({ ...m, provider: p }));
+      }).sort((a, b) => b.cost - a.cost || b.w - a.w);
+      if (rows.length) {
+        body += '<table class="tbl"><thead><tr><th>' + esc(tr('an.model')) + '</th><th class="r">' +
+          esc(tr('an.colTokens')) + '</th><th class="r">' + esc(tr('an.colCost')) + '</th></tr></thead><tbody>' +
+          rows.map((m) => '<tr><td>' + R.logo(m.provider.id, 13) + ' ' + esc(m.name) + '</td><td class="r">' +
+            U.fmtNum(m.w) + '</td><td class="r">' + U.fmtMoneyHtml(m.cost) + '</td></tr>').join('') + '</tbody></table>';
+      } else {
+        body += '<div class="empty">' + esc(tr('an.noRecords')) + '</div>';
+      }
+    }
+    return '<section class="card kpi api-spend"><div class="sec-head"><h2>' + esc(tr('kpi.costAll')) +
+      '</h2><div class="seg">' + tabs + '</div></div>' + body + '</section>';
+  }
+
   // ---------------------------------------------------------------- overview
   function overview() {
     const now = Date.now();
@@ -192,10 +224,18 @@
           : esc(tr('kpi.allOk')),
       ],
     ];
+    const periods = [['today', 'rc.today'], ['week', 'rc.week'], ['all', 'rc.all']];
+    const periodButtons = periods.map(([value, label]) => {
+      const active = value === per;
+      return '<button class="' + (active ? 'active' : '') + '" aria-pressed="' + active +
+        '" data-act="overview-period" data-value="' + value + '">' + esc(tr(label)) + '</button>';
+    }).join('');
     let html = pageHead(
+      `<div class="seg period-switch" role="group" aria-label="Overview period">${periodButtons}</div>` +
       `<button class="btn" data-act="receipt"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>${esc(tr('rc.open'))}</button>`,
     );
     html += `<div class="grid4">${kpis.map(([k, v, s]) => `<div class="card kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('')}</div>`;
+    html += apiSpend(providers().filter((p) => U.hasTokens(p.id)));
     const pick = providers()
       .map((p) => {
         const on = isShown(p);
@@ -978,6 +1018,17 @@
         break;
       case 'notes':
         openNotes();
+        break;
+      case 'overview-period': {
+        if (el.dataset.value === R.period(S.settings)) break;
+        await set({ statsPeriod: el.dataset.value });
+        document.querySelector('[data-act="overview-period"][aria-pressed="true"]')?.focus();
+        break;
+      }
+      case 'spend-view':
+        ui.spendView = el.dataset.value;
+        render();
+        document.querySelector('[data-act="spend-view"][aria-pressed="true"]')?.focus();
         break;
       case 'receipt':
         window.AM_RECEIPT.open(S, { toast });

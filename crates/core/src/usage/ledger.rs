@@ -55,6 +55,23 @@ pub struct DayTotals {
     pub cache_write: i64,
     pub n: i64,
     pub cost: f64,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub models: BTreeMap<String, ModelTotals>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct ModelTotals {
+    pub w: i64,
+    pub cost: f64,
+}
+
+impl DayTotals {
+    fn add_model(&mut self, rec: &EventRec, sign: i64) {
+        let name = rec.model.as_deref().unwrap_or("(unknown)");
+        let model = self.models.entry(name.to_string()).or_default();
+        model.w += sign * rec.w;
+        model.cost += sign as f64 * rec.cost.unwrap_or(0.0);
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -86,6 +103,8 @@ pub struct TokenStats {
     /// Top models / projects over the last 7 days.
     pub models: Vec<Breakdown>,
     pub projects: Vec<Breakdown>,
+    pub models_week: Vec<Breakdown>,
+    pub models_all: Vec<Breakdown>,
     /// 7 rows (6 days ago → today) × 24 local hours of weighted tokens.
     pub heatmap: Vec<Vec<i64>>,
 }
@@ -95,6 +114,7 @@ pub struct HistoryDay {
     pub day: String,
     pub w: i64,
     pub cost: f64,
+    pub models: BTreeMap<String, ModelTotals>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -107,6 +127,7 @@ pub struct LedgerData {
     pub pending: BTreeMap<String, i64>,
     /// Providers whose older logs were already read into the daily totals.
     pub backfilled: BTreeSet<String>,
+    pub model_history: bool,
 }
 
 const LEDGER_VERSION: u32 = 2;
@@ -150,8 +171,17 @@ impl Ledger {
         if let Some(days) = other.daily.get(provider) {
             let mine = self.daily.entry(provider.to_string()).or_default();
             for (day, t) in days.range(..=last_day.to_string()) {
-                if mine.get(day).is_none_or(|m| t.w > m.w) {
+                if mine.get(day).is_none_or(|m| {
+                    t.w > m.w || (t.w == m.w && t.n == m.n && t.cost > m.cost)
+                }) {
                     mine.insert(day.clone(), t.clone());
+                } else if let Some(saved) = mine.get_mut(day) {
+                    let scanned_tokens: i64 = t.models.values().map(|m| m.w).sum();
+                    let attributed_tokens: i64 = saved.models.values().map(|m| m.w).sum();
+                    let scanned_cost: f64 = t.models.values().map(|m| m.cost).sum();
+                    if scanned_tokens > attributed_tokens && scanned_cost <= saved.cost + 1e-8 {
+                        saved.models = t.models.clone();
+                    }
                 }
             }
         }
@@ -173,6 +203,7 @@ impl Ledger {
         d.cache_write += sign * rec.cache_write;
         d.n += sign;
         d.cost += sign as f64 * rec.cost.unwrap_or(0.0);
+        d.add_model(rec, sign);
     }
 
     /// Like [`Ledger::record`], for work the agent started on its own (Codex memory
@@ -358,6 +389,18 @@ impl Ledger {
         let all = days.into_iter().flat_map(|d| d.values());
         let all_time = all.clone().map(|d| d.w).sum();
         let cost_all = all.map(|d| d.cost).sum();
+        let mut models_all = BTreeMap::<String, Breakdown>::new();
+        for day in days.into_iter().flat_map(|d| d.values()) {
+            for (name, totals) in &day.models {
+                let model = models_all.entry(name.clone()).or_insert_with(|| Breakdown {
+                    name: name.clone(),
+                    ..Default::default()
+                });
+                model.w += totals.w;
+                model.cost += totals.cost;
+            }
+        }
+        let models_week = models.values().cloned().collect();
         let since = days.and_then(|d| d.iter().find(|(_, t)| t.w > 0).map(|(k, _)| k.clone()));
         TokenStats {
             today: today.w,
@@ -374,6 +417,8 @@ impl Ledger {
             unpriced_week: unpriced,
             last_event_at: self.last_event_at.get(provider).copied().filter(|t| *t > 0),
             models: top(models),
+            models_week,
+            models_all: models_all.into_values().collect(),
             projects: top(projects),
             heatmap,
         }
@@ -382,15 +427,20 @@ impl Ledger {
     /// Daily totals for the last `days` days, oldest first.
     pub fn history(&self, provider: &str, days: i64, now: i64) -> Vec<HistoryDay> {
         let by_day = self.daily.get(provider);
+        let today = local_date(now);
         (0..days)
             .rev()
             .map(|i| {
-                let k = day_key(now - i * DAY);
+                let k = today
+                    .and_then(|date| date.checked_sub_signed(chrono::Duration::days(i)))
+                    .map(|date| date.to_string())
+                    .unwrap_or_else(|| day_key(now - i * DAY));
                 let d = by_day.and_then(|d| d.get(&k));
                 HistoryDay {
                     day: k,
                     w: d.map(|d| d.w).unwrap_or(0),
                     cost: d.map(|d| d.cost).unwrap_or(0.0),
+                    models: d.map(|d| d.models.clone()).unwrap_or_default(),
                 }
             })
             .collect()
@@ -421,6 +471,7 @@ impl Ledger {
     pub fn to_data(&self) -> LedgerData {
         LedgerData {
             v: LEDGER_VERSION,
+            model_history: true,
             events: self
                 .events
                 .iter()
@@ -447,9 +498,45 @@ impl Ledger {
     }
 
     /// Returns false when the data is from an incompatible version (it is then ignored).
-    pub fn load(&mut self, data: LedgerData) -> bool {
+    pub fn load(&mut self, mut data: LedgerData) -> bool {
         if data.v != LEDGER_VERSION {
             return false;
+        }
+        // Recover estimates for retained events when a Codex model gains a list price.
+        if let Some(events) = data.events.get_mut("codex") {
+            for (_, event) in events.iter_mut().filter(|(_, event)| event.cost.is_none()) {
+                let tokens = Tokens {
+                    input: event.input as f64,
+                    output: event.output as f64,
+                    cache_read: event.cache_read as f64,
+                    cache_write: event.cache_write as f64,
+                };
+                if let Some(cost) = pricing::cost("codex", event.model.as_deref(), &tokens) {
+                    event.cost = Some(cost);
+                    if let Some(day) = data.daily.get_mut("codex")
+                        .and_then(|days| days.get_mut(&day_key(event.ts))) {
+                        day.cost += cost;
+                        if data.model_history {
+                            let name = event.model.as_deref().unwrap_or("(unknown)");
+                            day.models.entry(name.to_string()).or_default().cost += cost;
+                        }
+                    }
+                    self.dirty = true;
+                }
+            }
+        }
+        if !data.model_history {
+            for (provider, events) in &data.events {
+                if let Some(days) = data.daily.get_mut(provider) {
+                    for (_, event) in events {
+                        if let Some(day) = days.get_mut(&day_key(event.ts)) {
+                            day.add_model(event, 1);
+                        }
+                    }
+                }
+            }
+            data.backfilled.clear();
+            self.dirty = true;
         }
         self.events = data
             .events
@@ -467,6 +554,29 @@ impl Ledger {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restores_missing_codex_cost_once() {
+        let now = 100 * DAY;
+        let mut ledger = Ledger::new(8, 0);
+        let tokens = Tokens {
+            input: 1_000_000.0,
+            output: 100_000.0,
+            cache_read: 1_000_000.0,
+            ..Default::default()
+        };
+        ledger.record("codex", "turn", now, tokens, None, None, now);
+        let mut data = ledger.to_data();
+        data.events.get_mut("codex").unwrap()[0].1.model = Some("gpt-6.2-sol".into());
+        for _ in 0..2 {
+            assert!(ledger.load(data));
+            let stats = ledger.stats("codex", now);
+            assert!((stats.cost_all - 3.10).abs() < 1e-9);
+            assert!((stats.cost_week - 3.10).abs() < 1e-9);
+            assert_eq!(stats.unpriced_week, 0);
+            data = ledger.to_data();
+        }
+    }
 
     #[test]
     fn backfill_keeps_old_days_and_the_larger_total() {
@@ -498,6 +608,46 @@ mod tests {
         let mut back = Ledger::new(8, 0);
         assert!(back.load(l.to_data()));
         assert!(back.is_backfilled("claude"));
+    }
+
+    #[test]
+    fn legacy_model_history_backfills_without_losing_totals() {
+        let now = 100 * DAY;
+        let old = now - 60 * DAY;
+        let missing = now - 59 * DAY;
+        let tokens = Tokens {
+            input: 1_000_000.0,
+            ..Default::default()
+        };
+        let mut original = Ledger::new(36_500, i64::MAX);
+        original.record("claude", "old", old, tokens.clone(), Some("claude-opus-5-5"), None, now);
+        original.record("claude", "missing", missing, tokens.clone(), Some("claude-opus-5-5"), None, now);
+        original.record("claude", "today", now, tokens.clone(), Some("claude-opus-5-5"), None, now);
+        let mut legacy = original.to_data();
+        legacy.model_history = false;
+        legacy.backfilled.insert("claude".into());
+        legacy.events.get_mut("claude").unwrap().retain(|(_, event)| event.ts == now);
+        for day in legacy.daily.get_mut("claude").unwrap().values_mut() {
+            day.models.clear();
+        }
+
+        let mut upgraded = Ledger::new(8, i64::MAX);
+        assert!(upgraded.load(legacy));
+        assert!(!upgraded.is_backfilled("claude"));
+        let mut logs = Ledger::new(36_500, i64::MAX);
+        logs.record("claude", "old", old, tokens, Some("claude-opus-5-5"), None, now);
+        upgraded.merge_backfill("claude", &logs, &day_key(now - 8 * DAY));
+        upgraded.prune(now + 9 * DAY);
+
+        let mut reloaded = Ledger::new(8, i64::MAX);
+        assert!(reloaded.load(upgraded.to_data()));
+        let stats = reloaded.stats("claude", now);
+        assert_eq!(stats.all_time, 3_000_000);
+        assert_eq!(stats.cost_all, original.stats("claude", now).cost_all);
+        assert_eq!(stats.models_all.len(), 1);
+        assert_eq!(stats.models_all[0].w, 2_000_000);
+        let history = reloaded.history_all("claude", now);
+        assert_eq!(history.last().unwrap().models["claude-opus-5-5"].w, 1_000_000);
     }
 
     #[test]

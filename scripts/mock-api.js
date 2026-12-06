@@ -248,6 +248,13 @@
         { provider: 'claude', model: 'Claude Sonnet 5.5', input: 2, output: 10, cacheRead: 0.1 },
         { provider: 'claude', model: 'Claude Opus 5.5', input: 4, output: 20, cacheRead: 0.2 },
         { provider: 'claude', model: 'Claude Fable 5.2', input: 8, output: 40, cacheRead: 0.2 },
+        { provider: 'codex', model: 'GPT-6 Luna', input: 0.1, output: 0.5, cacheRead: 0.01 },
+        { provider: 'codex', model: 'GPT-6.1 Terra', input: 1, output: 5, cacheRead: 0.05 },
+        { provider: 'codex', model: 'GPT-6 Sol', input: 2, output: 10, cacheRead: 0.2 },
+        { provider: 'codex', model: 'GPT-6.1 Sol', input: 2, output: 10, cacheRead: 0.1 },
+        { provider: 'codex', model: 'GPT-6.2 Sol', input: 2, output: 10, cacheRead: 0.1 },
+        { provider: 'codex', model: 'GPT-6.2 Astra', input: 8, output: 40, cacheRead: 0.4 },
+        { provider: 'codex', model: 'GPT-6 Astra', input: 10, output: 50, cacheRead: 1 },
       ],
     }),
     setSettings: async (patch) => {

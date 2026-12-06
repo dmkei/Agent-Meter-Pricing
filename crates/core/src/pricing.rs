@@ -52,6 +52,14 @@ const CLAUDE: &[(&str, Price)] = &[
 ];
 
 const OPENAI: &[(&str, Price)] = &[
+    // OpenAI Standard, short context, 30-minute cache writes (December 2026).
+    ("gpt-6-luna", p(0.1, 0.5, 0.125, 0.01)),
+    ("gpt-6-1-terra", p(1.0, 5.0, 1.25, 0.05)),
+    ("gpt-6-sol", p(2.0, 10.0, 2.5, 0.2)),
+    ("gpt-6-1-sol", p(2.0, 10.0, 2.5, 0.1)),
+    ("gpt-6-2-sol", p(2.0, 10.0, 2.5, 0.1)),
+    ("gpt-6-2-astra", p(8.0, 40.0, 10.0, 0.4)),
+    ("gpt-6-astra", p(10.0, 50.0, 12.5, 1.0)),
     ("gpt-5-nano", p(0.05, 0.40, 0.05, 0.005)),
     ("gpt-5-mini", p(0.25, 2.0, 0.25, 0.025)),
     ("codex-mini", p(1.5, 6.0, 1.5, 0.375)),
@@ -152,6 +160,13 @@ const REFERENCE: &[(&str, &str, &str)] = &[
     ("claude", "Claude Fable 5.2", "fable-5-2"),
     ("codex", "GPT-5 mini", "gpt-5-mini"),
     ("codex", "GPT-5", "gpt-5"),
+    ("codex", "GPT-6 Luna", "gpt-6-luna"),
+    ("codex", "GPT-6.1 Terra", "gpt-6.1-terra"),
+    ("codex", "GPT-6 Sol", "gpt-6-sol"),
+    ("codex", "GPT-6.1 Sol", "gpt-6.1-sol"),
+    ("codex", "GPT-6.2 Sol", "gpt-6.2-sol"),
+    ("codex", "GPT-6.2 Astra", "gpt-6.2-astra"),
+    ("codex", "GPT-6 Astra", "gpt-6-astra"),
     ("gemini", "Gemini 3 Flash", "gemini-3-flash"),
     ("gemini", "Gemini 3 Pro", "gemini-3-pro"),
 ];

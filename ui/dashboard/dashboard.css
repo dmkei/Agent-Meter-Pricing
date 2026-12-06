@@ -1499,9 +1499,24 @@ table.tbl {
   width: min(780px, 100%);
   max-height: min(780px, 100%);
 }
-.seg-rc {
-  margin-left: 18px;
+.api-spend { margin-top: 12px; }
+.api-spend .sec-head { margin: 0 0 8px; }
+.api-spend .tbl { margin-top: 12px; }
+.period-switch { flex-wrap: wrap; }
+.rc-periods {
+  padding: 10px 22px;
+  border-bottom: 1px solid var(--line);
 }
+.rc-periods select,
+.rc-periods input {
+  color: var(--text);
+  background: var(--bg-hover);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 4px 6px;
+  margin-top: 8px;
+}
+
 .rc-body {
   display: grid;
   grid-template-columns: 372px minmax(0, 1fr);
