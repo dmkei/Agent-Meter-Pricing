@@ -32,6 +32,7 @@ const CLAUDE: &[(&str, Price)] = &[
     ("mythos-5-1", p(10.0, 50.0, 12.5, 0.25)),
     ("fable-5", p(10.0, 50.0, 12.5, 1.0)),
     ("mythos-5", p(10.0, 50.0, 12.5, 1.0)),
+    ("opus-5-6", p(4.0, 20.0, 5.0, 0.20)),
     ("opus-5-5", p(4.0, 20.0, 5.0, 0.20)),
     ("opus-5", p(5.0, 25.0, 6.25, 0.50)),
     ("opus-4-8", p(5.0, 25.0, 6.25, 0.50)),
@@ -58,6 +59,7 @@ const OPENAI: &[(&str, Price)] = &[
     ("gpt-6-sol", p(2.0, 10.0, 2.5, 0.2)),
     ("gpt-6-1-sol", p(2.0, 10.0, 2.5, 0.1)),
     ("gpt-6-2-sol", p(2.0, 10.0, 2.5, 0.1)),
+    ("gpt-6-3-astra", p(8.0, 40.0, 10.0, 0.4)),
     ("gpt-6-2-astra", p(8.0, 40.0, 10.0, 0.4)),
     ("gpt-6-astra", p(10.0, 50.0, 12.5, 1.0)),
     ("gpt-5-nano", p(0.05, 0.40, 0.05, 0.005)),
@@ -127,6 +129,9 @@ pub fn price(provider: &str, model: &str) -> Option<Price> {
 
 /// Estimated USD cost of one usage event, or `None` when the model is unknown.
 pub fn cost(provider: &str, model: Option<&str>, t: &Tokens) -> Option<f64> {
+    if t.unclassified > 0.0 {
+        return None;
+    }
     let pr = price(provider, model?)?;
     Some(
         (t.input * pr.input
@@ -157,6 +162,7 @@ const REFERENCE: &[(&str, &str, &str)] = &[
     ("claude", "Claude Haiku 5.5", "haiku-5-5"),
     ("claude", "Claude Sonnet 5.5", "sonnet-5-5"),
     ("claude", "Claude Opus 5.5", "opus-5-5"),
+    ("claude", "Claude Opus 5.6", "opus-5-6"),
     ("claude", "Claude Fable 5.2", "fable-5-2"),
     ("codex", "GPT-5 mini", "gpt-5-mini"),
     ("codex", "GPT-5", "gpt-5"),
@@ -166,6 +172,7 @@ const REFERENCE: &[(&str, &str, &str)] = &[
     ("codex", "GPT-6.1 Sol", "gpt-6.1-sol"),
     ("codex", "GPT-6.2 Sol", "gpt-6.2-sol"),
     ("codex", "GPT-6.2 Astra", "gpt-6.2-astra"),
+    ("codex", "GPT-6.3 Astra", "gpt-6.3-astra"),
     ("codex", "GPT-6 Astra", "gpt-6-astra"),
     ("gemini", "Gemini 3 Flash", "gemini-3-flash"),
     ("gemini", "Gemini 3 Pro", "gemini-3-pro"),
@@ -249,6 +256,7 @@ mod tests {
             output: 100_000.0,
             cache_read: 2_000_000.0,
             cache_write: 0.0,
+            unclassified: 0.0,
         };
         // 4 + 2 + 0.4
         let c = cost("claude", Some("claude-opus-5-5"), &t).unwrap();

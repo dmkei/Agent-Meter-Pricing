@@ -17,6 +17,15 @@ pub fn update_settings(app: &AppHandle, patch: Value) -> Value {
     st.save_settings();
     let has = |k: &str| patch.get(k).is_some();
 
+    #[cfg(target_os = "macos")]
+    if prev.show_dock != next.show_dock {
+        let policy = if next.show_dock {
+            tauri::ActivationPolicy::Regular
+        } else {
+            tauri::ActivationPolicy::Accessory
+        };
+        let _ = app.set_activation_policy(policy);
+    }
     if has("widgetVisible") {
         if next.widget_visible {
             let _ = windows::create_widget(app);

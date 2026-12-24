@@ -481,6 +481,7 @@ fn on_record(ledger: &mut super::ledger::Ledger, rec: &Value, now: i64) {
         output: num(u.get("output_tokens")),
         cache_write: num(u.get("cache_creation_input_tokens")),
         cache_read: num(u.get("cache_read_input_tokens")),
+        unclassified: 0.0,
     };
     let project = str_of(rec.get("cwd")).and_then(project_name);
     ledger.record(

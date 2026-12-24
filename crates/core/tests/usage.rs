@@ -306,6 +306,48 @@ fn aggregates_all_providers() {
 }
 
 #[test]
+fn codex_total_only_tokens_are_recovered_and_unpriced() {
+    let f = fixture();
+    let now = f.now;
+    let cache = f.home.join("cache/usage.json");
+    let settings = settings(json!({ "providers": { "codex": { "useApi": false } } }));
+    let mut svc = UsageService::new(Some(cache.clone()), env(&f.home), Box::new(NoHttp), now);
+    svc.refresh(&settings, false, now);
+    svc.save(now, true);
+
+    let usage = json!({ "input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0, "total_tokens": 6969 });
+    let line = json!({ "timestamp": iso(now - MIN), "type": "event_msg", "payload": {
+        "type": "token_count", "info": { "total_token_usage": usage, "last_token_usage": usage }
+    } });
+    let mut file = fs::OpenOptions::new().append(true).open(&f.codex_file).unwrap();
+    writeln!(file, "{line}").unwrap();
+    writeln!(file, "{line}").unwrap();
+    drop(file);
+
+    // Simulate the previous parser having consumed those lines without recording them.
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&cache).unwrap()).unwrap();
+    saved.as_object_mut().unwrap().remove("codexAggregateTokens");
+    for cursor in saved["cursors"].as_array_mut().unwrap() {
+        if cursor[0].as_str().unwrap().ends_with("rollout-test.jsonl") {
+            let size = fs::metadata(&f.codex_file).unwrap().len();
+            cursor[1]["offset"] = json!(size);
+            cursor[1]["size"] = json!(size);
+        }
+    }
+    fs::write(&cache, saved.to_string()).unwrap();
+
+    for _ in 0..2 {
+        let mut svc = UsageService::new(Some(cache.clone()), env(&f.home), Box::new(NoHttp), now);
+        svc.load();
+        let result = svc.refresh(&settings, false, now);
+        let stats = &result.snapshot.providers.iter().find(|p| p.id == "codex").unwrap().tokens;
+        assert_eq!(stats.week, 1700 + 6969);
+        assert_eq!(stats.unpriced_week, 6969);
+        svc.save(now, true);
+    }
+}
+
+#[test]
 fn incremental_reads_and_restart() {
     let f = fixture();
     let now = f.now;
@@ -965,4 +1007,47 @@ fn expired_claude_login_is_refreshed_and_saved() {
         .unwrap();
     assert_eq!(c.api_error, None);
     assert_eq!(c.source, "api");
+}
+
+#[test]
+fn codex_sessions_from_an_earlier_month_are_still_read() {
+    let f = fixture();
+    let now = f.now;
+    let usage = json!({ "input_tokens": 900, "cached_input_tokens": 0, "output_tokens": 100, "total_tokens": 1000 });
+    write(
+        &f.home,
+        ".codex/sessions/2020/01/02/rollout-long-lived.jsonl",
+        &jsonl(&[json!({ "timestamp": iso(now - MIN), "type": "event_msg", "payload": {
+            "type": "token_count", "info": { "total_token_usage": usage, "last_token_usage": usage } } })]),
+    );
+    let s = settings(json!({ "providers": { "codex": { "useApi": false } } }));
+    let mut svc = UsageService::new(None, env(&f.home), Box::new(NoHttp), now);
+    let snap = svc.refresh(&s, false, now).snapshot;
+    let codex = snap.providers.iter().find(|p| p.id == "codex").unwrap();
+    assert_eq!(codex.tokens.week, 1700 + 1000);
+}
+
+#[test]
+fn plan_capacity_scales_the_week_and_waits_for_a_new_plan() {
+    use agentmeter_core::usage::ledger::{Ledger, Tokens};
+    let now = 1_798_000_000_000;
+    let mut l = Ledger::new(8, 0);
+    let t = Tokens { input: 1_000_000.0, ..Default::default() };
+    l.record("claude", "in", now - MIN, t, Some("claude-opus-5-6"), None, now);
+    l.record("claude", "before", now - 60 * MIN, t, None, None, now);
+    let c = l.capacity("claude", now - 10 * MIN, now, 25.0).unwrap();
+    assert_eq!((c.week_tokens, c.cost_partial), (4_000_000, false));
+    assert!((c.week_cost - 16.0).abs() < 1e-9, "opus 5.6 input is $4 per 1M");
+    assert!(l.capacity("claude", now - 120 * MIN, now, 25.0).unwrap().cost_partial);
+    assert!(l.capacity("claude", now, now, 25.0).is_none());
+
+    let f = fixture();
+    let s = settings(json!({ "providers": { "claude": { "useApi": false } } }));
+    let mut svc = UsageService::new(None, env(&f.home), Box::new(NoHttp), now);
+    svc.state_mut("claude").plan = Some("Pro".into());
+    svc.state_mut("claude").capacity = Some(agentmeter_core::usage::ledger::Capacity { plan: Some("Pro".into()), ..c });
+    let get = |svc: &UsageService| svc.snapshot(&s, f.now).providers.into_iter().find(|p| p.id == "claude").unwrap().capacity;
+    assert!(get(&svc).is_some());
+    svc.state_mut("claude").plan = Some("Max".into());
+    assert!(get(&svc).is_none());
 }

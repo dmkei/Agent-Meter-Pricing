@@ -100,6 +100,8 @@
       if (b.dataset.act === 'dashboard') api.openDashboard('overview');
       if (b.dataset.act === 'settings') api.openDashboard('display');
       if (b.dataset.act === 'hide') api.closeWindow();
+      if (b.dataset.act === 'quit') api.quit();
+      if (b.dataset.act === 'agents') api.openDashboard('agents');
       return;
     }
     // a click (not the end of a drag) on an agent in the card: a little mood. The strip stays calm.

@@ -187,6 +187,94 @@
   }
 
   // ---------------------------------------------------------------- overview
+  function budgetSummary() {
+    const today = new Date();
+    const month = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
+    const usage = providers().filter((p) => U.hasTokens(p.id));
+    const daily = usage.reduce((sum, p) => sum + (p.tokens?.costToday || 0), 0);
+    const monthly = usage.flatMap((p) => p.history || []).filter((d) => d.day.startsWith(month))
+      .reduce((sum, d) => sum + d.cost, 0);
+    const budgets = [['Today', daily, S.settings.dailyBudget], ['This month', monthly, S.settings.monthlyBudget]];
+    return '<div class="grid2">' + budgets.filter(([, , limit]) => limit > 0).map(([label, amount, limit]) =>
+      `<div class="card spend-budget"><b>${label}</b><span>${U.fmtMoneyHtml(amount)} / ${U.fmtMoneyHtml(limit)}</span>
+      <progress max="${limit}" value="${Math.min(amount, limit)}"></progress>
+      <small>${U.fmtMoney(Math.abs(limit - amount))} ${amount > limit ? 'over budget' : 'left'}</small></div>`
+    ).join('') + '</div>';
+  }
+
+  /** Estimated tokens each plan includes: the vendors publish only a percentage used, so the
+      core scales up this week's recorded tokens. A month is 365.25 / 12 / 7 weeks. */
+  function planCapacity() {
+    const weeks = 365.25 / 12 / 7;
+    const today = new Date();
+    const month = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
+    const list = providers().filter((p) => p.enabled && isShown(p) && U.hasTokens(p.id) &&
+      p.windows.some((w) => w.windowMinutes === 10080 && !w.minor));
+    if (!list.length) return '';
+    const rows = list.map((p) => {
+      const name = `<td>${R.logo(p.id, 13)} ${esc(p.name)}${p.plan ? ` <span class="tag cap">${esc(p.plan)}</span>` : ''}</td>`;
+      const c = p.capacity;
+      if (!c) return `<tr>${name}<td colspan="4" class="muted">${esc(tr('cap.wait'))}</td></tr>`;
+      const total = c.weekTokens * weeks;
+      const used = (p.history || []).filter((d) => d.day.startsWith(month)).reduce((sum, d) => sum + d.w, 0);
+      const fee = window.AM_RECEIPT.planFee(p, S.settings);
+      const value = c.weekCost > 0 ? (c.costPartial ? '≥ ' : '') + U.fmtMoneyHtml(c.weekCost * weeks) : '—';
+      return `<tr title="${esc(tr('cap.basis', { p: Math.round(c.percent), t: U.fmtDateTime(c.at) }))}">${name}` +
+        `<td class="r">≈ ${U.fmtNum(c.weekTokens)}</td><td class="r"><b>≈ ${U.fmtNum(total)}</b></td>` +
+        `<td class="r">${U.fmtNum(used)} · ${Math.round((used / total) * 100)}%<progress max="${total}" value="${Math.min(used, total)}"></progress></td>` +
+        `<td class="r">${value}${fee ? `<small>${esc(tr('cap.fee', { v: U.fmtMoneyBrief(fee) }))}</small>` : ''}</td></tr>`;
+    }).join('');
+    const heads = ['cap.week', 'cap.month', 'cap.used', 'cap.value'].map((k) => `<th class="r">${esc(tr(k))}</th>`).join('');
+    return `<section class="card kpi api-spend capacity"><div class="sec-head"><h2>${esc(tr('cap.title'))}</h2></div>` +
+      `<table class="tbl"><thead><tr><th>${esc(tr('cap.plan'))}</th>${heads}</tr></thead><tbody>${rows}</tbody></table>` +
+      `<div class="s">${esc(tr('cap.note'))}</div></section>`;
+  }
+
+  function comparison() {
+    const list = selected();
+    const days = ui.range === 'all' ? 30 : ui.range;
+    const metric = ui.metric === 'cost' ? 'cost' : 'w';
+    const format = metric === 'cost' ? U.fmtMoney : U.fmtNum;
+    const total = (offset) => list.reduce((sum, p) => {
+      const history = p.history || [];
+      const end = Math.max(0, history.length - offset);
+      return sum + history.slice(Math.max(0, end - days), end).reduce((n, d) => n + d[metric], 0);
+    }, 0);
+    const current = total(0);
+    const previous = total(days);
+    const scale = Math.max(1, current, previous);
+    const change = previous ? ((current / previous - 1) * 100).toFixed(1) + '%' : 'No prior usage';
+    const bars = [['Last', current], ['Previous', previous]].map(([label, value]) =>
+      `<div class="compare-line"><span>${label} ${days} days</span><progress max="${scale}" value="${value}"></progress><b>${format(value)}</b></div>`
+    ).join('');
+    return `<section class="card compare"><div class="ch"><b>${metric === 'cost' ? 'API cost' : 'Tokens'} compared</b><span>${change}</span></div>${bars}
+      <small>Includes today. Days before the first recorded usage count as zero.</small></section>`;
+  }
+
+  function savingsCalculator() {
+    const month = new Date();
+    const key = month.getFullYear() + '-' + String(month.getMonth() + 1).padStart(2, '0');
+    const list = selected().filter((p) => U.hasTokens(p.id) && (p.detected || p.tokens?.allTime));
+    if (!list.length) return '';
+    let cost = 0;
+    let fees = 0;
+    const fields = list.map((p) => {
+      const fee = window.AM_RECEIPT.planFee(p, S.settings);
+      fees += fee;
+      cost += (p.history || []).filter((d) => d.day.startsWith(key)).reduce((sum, d) => sum + d.cost, 0);
+      return `<label>${esc(p.name)} <input class="inp num" type="number" min="0" max="10000" step="0.01" data-plan="${esc(p.id)}" value="${fee}"></label>`;
+    }).join('');
+    const difference = cost - fees;
+    return `<section class="card compare"><div class="ch"><b>Subscription savings this month</b><b>${U.fmtMoneyHtml(Math.abs(difference))} ${difference >= 0 ? 'saved' : 'below break-even'}</b></div>
+      <p>${U.fmtMoneyHtml(cost)} estimated API cost to date · ${U.fmtMoneyHtml(fees)} full monthly fees</p>
+      <div class="fee-inputs">${fields}</div><small>Monthly fees in USD for selected agents. Excludes unpriced usage. Fees also apply to receipts.</small></section>`;
+  }
+
+  function widgetOrder() {
+    const ids = providers().map((p) => p.id);
+    return [...new Set([...(S.settings.widgetOrder || []), ...ids])].filter((id) => ids.includes(id));
+  }
+
   function overview() {
     const now = Date.now();
     const list = providers().filter((p) => p.enabled && isShown(p));
@@ -235,6 +323,8 @@
       `<button class="btn" data-act="receipt"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>${esc(tr('rc.open'))}</button>`,
     );
     html += `<div class="grid4">${kpis.map(([k, v, s]) => `<div class="card kpi"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('')}</div>`;
+    html += budgetSummary();
+    html += planCapacity();
     html += apiSpend(providers().filter((p) => U.hasTokens(p.id)));
     const pick = providers()
       .map((p) => {
@@ -256,6 +346,10 @@
         html += `<span class="tag ${stale ? 'stale' : ''}" title="${esc(tr('ov.sourceTitle'))}">${esc((U.sourceLabel(p.source) || p.source) + age)}</span>`;
       }
       html += `<span class="sp"></span>${statusOf(p, now)}</div>`;
+      const lastSync = p.lastSyncAt || p.limitsAt || p.balance?.at;
+      const lastUsage = p.tokens?.lastEventAt;
+      const syncLabel = lastSync ? 'Last successful sync ' + U.fmtDateTime(lastSync) : 'No account sync recorded';
+      html += `<div class="note muted">${esc(syncLabel)}${lastUsage ? ' · Last activity ' + esc(U.relTime(lastUsage, now)) : ''}</div>`;
       const offIds = (cfgOf(p.id).hiddenWindows || []).filter((id) => FABLE_IDS.includes(id));
       const wins = p.windows.filter((w) => !offIds.includes(w.id));
       if (wins.length) html += wins.map((w) => limitRow(w, now)).join('');
@@ -332,6 +426,7 @@
     let html = pageHead(`<button class="btn" data-act="export"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>${esc(tr('an.export'))}</button>`);
     html += `<div class="toolbar">${seg('metric', [['tokens', esc(tr('an.tokens'))], ['cost', esc(tr('an.cost'))]], ui.metric)}${seg('range', [[14, esc(tr('an.d14'))], [30, esc(tr('an.d30'))], ['all', esc(tr('an.all'))]], ui.range)}<span class="sp"></span><div class="chips">${chips}</div></div>`;
     html += `<div class="card chart-card"><div class="ch"><b>${esc(ui.metric === 'cost' ? tr('an.dailyCost') : tr('an.dailyTokens'))}</b><span>${esc(ui.metric === 'cost' ? tr('an.costNote') : tr('an.tokNote'))}</span><b id="daily-total" class="ch-total"></b></div><div id="daily"></div></div>`;
+    html += comparison() + savingsCalculator();
     html += `<h2>${esc(tr('an.heat'))}</h2><div class="card" id="heat"></div>`;
     html += `<div class="grid2 fit-tbl" style="margin-top:14px"><div class="card"><h2 style="margin-top:0">${esc(tr('an.byProject'))}</h2>${breakdownTable('projects')}</div><div class="card"><h2 style="margin-top:0">${esc(tr('an.byModel'))}</h2>${breakdownTable('models')}</div></div>`;
     return html;
@@ -503,6 +598,12 @@
     html += rowT('disp.reset', seg('resetFormat', [['relative', esc(tr('disp.reset.relative'))], ['clock', esc(tr('disp.reset.clock'))]], s.resetFormat), '');
     html += `</div></div><div><h2>${esc(tr('disp.cardPreview'))}</h2><div class="float-preview" id="pv-floating"></div></div></div>`;
 
+    const ids = widgetOrder();
+    html += '<h2>Widget order</h2><div class="card rows">' + ids.map((id, i) => {
+      const name = esc(providers().find((p) => p.id === id).name);
+      return row(name, '', `<div class="chips"><button class="btn sm" data-act="move-up" data-id="${id}" aria-label="Move ${name} up" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="btn sm" data-act="move-down" data-id="${id}" aria-label="Move ${name} down" ${i === ids.length - 1 ? 'disabled' : ''}>↓</button></div>`);
+    }).join('') + '</div>';
     html += `<h2>${esc(tr('disp.items'))}</h2><div class="toolbar">${seg('displayTab', layoutOpts(), tab)}<span class="sp"></span><button class="btn sm" data-act="opts-reset">${esc(tr('disp.defaults'))}</button></div>`;
     html += `<div class="card"><div class="opts">${OPT_KEYS.map((k) => `<div class="opt"><div class="lb">${esc(tr(`opt.${k}`))}<small>${esc(tr(`opt.${k}.sub`))}</small></div>${sw(`data-opt="${tab}.${k}"`, o[k])}</div>`).join('')}</div></div>`;
 
@@ -788,11 +889,16 @@
     const s = S.settings;
     let html = pageHead();
     html += `<h2>${esc(tr('gen.start'))}</h2><div class="card rows">`;
+    html += row('Show in Dock', 'Click the Dock icon to open the dashboard.', sw('data-set="showDock"', s.showDock));
     html += rowT('gen.autostart', sw('data-set="launchAtLogin"', s.launchAtLogin));
     html += `</div><h2>${esc(tr('gen.poll'))}</h2><div class="card rows">`;
     html += rowT('gen.logs', `<input class="inp num" type="number" min="5" max="600" data-set="pollLogsSec" value="${s.pollLogsSec}"/>`);
     html += rowT('gen.api', `<input class="inp num" type="number" min="60" max="3600" data-set="pollApiSec" value="${s.pollApiSec}"/>`);
     html += `</div><h2>${esc(tr('gen.costs'))}</h2><div class="card rows">`;
+    for (const [key, label] of [['dailyBudget', 'Daily API budget'], ['monthlyBudget', 'Monthly API budget']]) {
+      html += row(label, 'USD across all agents. Zero turns it off. Enable notifications for alerts.',
+        `<input class="inp num" aria-label="${label}" type="number" min="0" max="1000000000" step="0.01" data-set="${key}" value="${s[key] || 0}">`);
+    }
     html += rowT('gen.period', seg('statsPeriod', [['today', esc(tr('period.today'))], ['week', esc(tr('period.week'))], ['all', esc(tr('period.all'))]], R.period(S.settings)));
     html += rowT('gen.currency', seg('currency', [['usd', esc(tr('gen.currency.usd'))], ['cad', esc(tr('gen.currency.cad'))], ['both', esc(tr('gen.currency.both'))]], U.currencyOf(s)));
     const m = U.money;
@@ -990,6 +1096,16 @@
     if (!el) return;
     const id = el.dataset.id;
     switch (el.dataset.act) {
+      case 'move-up':
+      case 'move-down': {
+        const ids = widgetOrder();
+        const index = ids.indexOf(id);
+        const next = index + (el.dataset.act === 'move-up' ? -1 : 1);
+        if (index < 0 || next < 0 || next >= ids.length) break;
+        [ids[index], ids[next]] = [ids[next], ids[index]];
+        await set({ widgetOrder: ids });
+        break;
+      }
       case 'agent-filter':
         if (ui.agents.has(id)) ui.agents.delete(id);
         else ui.agents.add(id);
@@ -1131,6 +1247,11 @@
   main.addEventListener('change', (e) => {
     const el = e.target;
     const val = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) || 0 : el.value;
+    if (el.dataset.plan) {
+      if (!el.validity.valid || el.value === '') return render();
+      set({ planFees: { [el.dataset.plan]: val } }).then(render);
+      return;
+    }
     if (el.dataset.opt) {
       const [tab, key] = el.dataset.opt.split('.');
       set({ [tab]: { [key]: val } });

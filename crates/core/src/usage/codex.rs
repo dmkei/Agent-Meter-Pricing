@@ -16,7 +16,6 @@ use super::common::*;
 use super::files::{dedup_paths, list_files, split_paths, ListOptions};
 use super::ledger::{Ledger, Tokens};
 use crate::time::{parse_time, DAY};
-use chrono::{Datelike, Local, TimeZone};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -107,43 +106,18 @@ impl Provider for Codex {
 
     fn scan(&mut self, ctx: &mut Ctx, now: i64) -> usize {
         let since = now - ctx.lookback_days * DAY;
-        let (min_year, min_month) = match Local.timestamp_millis_opt(since - DAY).earliest() {
-            Some(d) => (d.year(), format!("{:04}-{:02}", d.year(), d.month())),
-            None => (1970, "1970-01".into()),
-        };
         let mut files = 0;
         let mut snaps = Vec::new();
         for home in Self::homes(ctx) {
             for sub in ["sessions", "archived_sessions"] {
                 let root = home.join(sub);
-                let root_c = root.clone();
-                let min_month_c = min_month.clone();
-                let skip = move |name: &str, depth: usize, full: &Path| -> bool {
-                    // prune date folders clearly older than the lookback window
-                    let is_num =
-                        |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_digit());
-                    if depth == 0 && is_num(name, 4) {
-                        return name.parse::<i32>().unwrap_or(0) < min_year;
-                    }
-                    if depth == 1 && is_num(name, 2) {
-                        if let Some(year) = full
-                            .strip_prefix(&root_c)
-                            .ok()
-                            .and_then(|r| r.components().next())
-                        {
-                            let y = year.as_os_str().to_string_lossy();
-                            if is_num(&y, 4) {
-                                return format!("{y}-{name}") < min_month_c;
-                            }
-                        }
-                    }
-                    false
-                };
+                // Folders are named after the day a session started, and a session can go on for
+                // weeks: only the file's own date says whether it has anything new.
                 let list = list_files(
                     &root,
                     &ListOptions {
                         matches: &|n| n.ends_with(".jsonl"),
-                        skip_dir: Some(&skip),
+                        skip_dir: None,
                         modified_since: since,
                         max_depth: 4,
                     },
@@ -291,7 +265,7 @@ fn on_record(
             num(last.get("cached_input_tokens")).max(num(last.get("cache_read_input_tokens")));
         // The cumulative total identifies a turn: duplicate emissions and copied history
         // in resumed sessions map to the same key.
-        let key = match total
+        let mut key = match total
             .and_then(|t| t.get("total_tokens"))
             .and_then(|v| v.as_i64())
         {
@@ -312,12 +286,21 @@ fn on_record(
                     .unwrap_or_default()
             ),
         };
-        let t = Tokens {
+        let mut t = Tokens {
             input: (num(last.get("input_tokens")) - cached).max(0.0),
             cache_read: cached,
             output: num(last.get("output_tokens")),
             cache_write: 0.0,
+            unclassified: 0.0,
         };
+        // Some desktop/remote sessions report only total_tokens. Count those tokens
+        // without assuming a price or inventing an input/output split.
+        if t.input == 0.0 && t.output == 0.0 && t.cache_read == 0.0 {
+            t.unclassified = num(last.get("total_tokens"));
+            if t.unclassified > 0.0 {
+                key = format!("aggregate:{}:{key}", file.file_name().unwrap_or_default().to_string_lossy());
+            }
+        }
         let record = if background {
             Ledger::record_background
         } else {

@@ -66,7 +66,9 @@ pub fn run() {
             let (state, first_run) = AppState::load(data_dir);
             app.manage(state);
 
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            if !app.state::<AppState>().settings().show_dock {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            }
 
             if let Err(e) = menu::create_tray(&handle) {
                 eprintln!("[tray] {e}");
@@ -94,6 +96,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building AgentMeter")
         .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if matches!(event, RunEvent::Reopen { .. }) && app.state::<AppState>().settings().show_dock {
+                windows::open_dashboard(app, None);
+            }
             // Keep living in the tray when every window is closed.
             if let RunEvent::ExitRequested { api, code, .. } = event {
                 if code.is_none() && !app.state::<AppState>().quitting.load(Ordering::SeqCst) {

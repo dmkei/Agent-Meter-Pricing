@@ -244,6 +244,7 @@ fn on_message(ledger: &mut Ledger, ns: &str, m: &Value, now: i64) {
         cache_read: cached,
         output: num(t.get("output")) + num(t.get("thoughts")),
         cache_write: 0.0,
+        unclassified: 0.0,
     };
     ledger.record(
         "gemini",

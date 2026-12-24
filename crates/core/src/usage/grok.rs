@@ -130,6 +130,7 @@ fn record(ledger: &mut Ledger, key: &str, u: &Value, holder: Option<&Value>, ts:
         cache_read: cached,
         output,
         cache_write: 0.0,
+        unclassified: 0.0,
     };
     ledger.record(
         "grok",

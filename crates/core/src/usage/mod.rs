@@ -16,10 +16,10 @@ use crate::settings::Settings;
 use crate::time::DAY;
 use common::*;
 use files::{Cursor, FileCursors};
-use ledger::{HistoryDay, Ledger, LedgerData, TokenStats};
+use ledger::{Capacity, HistoryDay, Ledger, LedgerData, TokenStats};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub use common::{Env, Http, HttpResponse, NoHttp, UsageWindow};
@@ -41,10 +41,15 @@ pub struct ProviderSnapshot {
     /// The executable AgentMeter runs for this agent , when one is run.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub exe_path: Option<String>,
+    #[serde(default)]
+    pub last_sync_at: Option<i64>,
     pub limits_at: Option<i64>,
     /// When the agent's stored login lapses (the agent renews it whenever it runs).
     pub auth_expires_at: Option<i64>,
     pub tokens: TokenStats,
+    /// Estimated size of the plan's weekly limit, once enough of it has been used.
+    #[serde(default)]
+    pub capacity: Option<Capacity>,
     pub history: Vec<HistoryDay>,
     pub detected: bool,
     /// Prepaid account balance (DeepSeek), with the low-balance flag and spend estimate.
@@ -67,9 +72,16 @@ struct CacheFile {
     cursors: Vec<(String, Cursor)>,
     ledger: LedgerData,
     provider_state: BTreeMap<String, ProviderState>,
+    codex_aggregate_tokens: bool,
+    /// Which `HISTORY_REV` the older days were read with.
+    history_rev: u32,
 }
 
 const CACHE_VERSION: u32 = 2;
+
+/// Raise to have every install read its older logs again, after a fix to how they are read
+/// or priced. 1: Codex sessions started in an earlier month; Opus 5.6 and GPT-6.3 prices.
+const HISTORY_REV: u32 = 1;
 
 /// How far back the one-time backfill reads logs (in practice: everything on disk).
 const BACKFILL_DAYS: i64 = 36_500;
@@ -85,6 +97,28 @@ fn all_providers() -> Vec<Box<dyn Provider>> {
         Box::new(qwen::Qwen::default()),
         Box::new(deepseek::DeepSeek::default()),
     ]
+}
+
+/// Below this the rounded percentage is too coarse to scale up from.
+const CAPACITY_MIN_PERCENT: f64 = 10.0;
+
+/// The plan's weekly limit in tokens, from this week's reading and the tokens recorded since
+/// the week began. None early in a week (the previous estimate stays) and at 100%, where
+/// usage may have gone on past the limit.
+fn measure_capacity(ledger: &Ledger, id: &str, st: &ProviderState) -> Option<Capacity> {
+    let limits = st.limits.as_ref()?;
+    let w = limits.windows.iter().find(|w| {
+        w.window_minutes == Some(7 * 24 * 60) && !w.minor && !w.stale && w.source != "estimate"
+    })?;
+    let resets = w.resets_at.filter(|r| *r > limits.at)?;
+    if !(CAPACITY_MIN_PERCENT..100.0).contains(&w.used_percent) {
+        return None;
+    }
+    let c = ledger.capacity(id, resets - 7 * DAY, limits.at, w.used_percent)?;
+    Some(Capacity {
+        plan: st.plan.clone(),
+        ..c
+    })
 }
 
 pub struct RefreshResult {
@@ -160,7 +194,21 @@ impl UsageService {
         if data.v != CACHE_VERSION || !self.ledger.load(data.ledger) {
             return; // older format: rebuild from the logs (lookback window)
         }
-        self.cursors.load(data.cursors);
+        let mut cursors = data.cursors;
+        if !data.codex_aggregate_tokens {
+            // Re-read previously consumed Codex rollouts so total-only events are recovered.
+            // Existing detailed events are de-duplicated by their original ledger keys.
+            cursors.retain(|(path, _)| {
+                !Path::new(path).file_name().is_some_and(|name| name.to_string_lossy().starts_with("rollout-"))
+            });
+        }
+        self.cursors.load(cursors);
+        if data.history_rev < HISTORY_REV {
+            for p in &self.providers {
+                self.ledger.reset_backfill(p.id());
+            }
+        }
+        self.ledger.reprice();
         for (id, st) in data.provider_state {
             self.states.insert(id, st);
         }
@@ -179,6 +227,8 @@ impl UsageService {
             cursors: self.cursors.to_vec(),
             ledger: self.ledger.to_data(),
             provider_state: self.states.clone(),
+            codex_aggregate_tokens: true,
+            history_rev: HISTORY_REV,
         };
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -264,10 +314,20 @@ impl UsageService {
                 && ctx.ledger.last_event(&id).is_some_and(|t| t > last);
             // a manual refresh still respects a short floor, so clicking can't cause a 429
             let manual = force_api && now - last >= MANUAL_FLOOR_MS;
-            if p.has_api() && cfg.use_api && (manual || active || now >= due) {
+            // The CLI may renew its own session while the widget is running.
+            let reconnect = matches!(id.as_str(), "claude" | "codex")
+                && mul == 1 && now - last >= ACTIVE_POLL_MS
+                && ctx.state.api_error.as_deref().is_some_and(|message| {
+                    let lower = message.to_ascii_lowercase();
+                    lower.contains("login expired") || lower.contains("login not found")
+                });
+            if p.has_api() && cfg.use_api && (manual || active || reconnect || now >= due) {
                 self.api_due.insert(id.clone(), now + api_every * mul);
                 self.api_last.insert(id.clone(), now);
                 p.poll(&mut ctx, now);
+                if ctx.state.api_error.is_none() {
+                    ctx.state.last_sync_at = Some(now);
+                }
                 let mul = if ctx.backoff { (mul * 2).min(4) } else { 1 };
                 self.backoff.insert(id.clone(), mul);
                 if mul > 1 {
@@ -289,6 +349,11 @@ impl UsageService {
                     }
                     Err(e) => ctx.state.command_error = Some(e),
                 }
+            }
+        }
+        for (id, st) in self.states.iter_mut() {
+            if let Some(c) = measure_capacity(&self.ledger, id, st) {
+                st.capacity = Some(c);
             }
         }
         self.ledger.prune(now);
@@ -364,8 +429,11 @@ impl UsageService {
                     },
                     log_files: st.log_files,
                     exe_path: st.exe_path.clone().filter(|_| cfg.use_api),
+                    last_sync_at: st.last_sync_at.or_else(|| st.limits.as_ref().map(|l| l.at)),
                     limits_at: st.limits.as_ref().map(|l| l.at),
                     tokens,
+                    // another plan has other limits: wait for a new measurement
+                    capacity: st.capacity.clone().filter(|c| c.plan == st.plan),
                     history: self.ledger.history_all(id, now),
                     detected,
                     // only readings taken with the key set now (a new key shows nothing until

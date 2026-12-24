@@ -82,9 +82,36 @@ pub fn spawn_usage(app: AppHandle) {
 }
 
 fn on_usage(app: &AppHandle, snap: Snapshot) {
+    check_budgets(app, &snap);
     check_alerts(app, &snap);
     check_summary(app, &snap);
     publish(app, snap);
+}
+
+fn check_budgets(app: &AppHandle, snap: &Snapshot) {
+    let state = app.state::<AppState>();
+    let settings = state.settings();
+    if !settings.notifications || (settings.daily_budget <= 0.0 && settings.monthly_budget <= 0.0) {
+        return;
+    }
+    let day = agentmeter_core::time::day_key(snap.at);
+    let month = &day[..7];
+    let daily: f64 = snap.providers.iter().map(|p| p.tokens.cost_today).sum();
+    let monthly: f64 = snap.providers.iter().flat_map(|p| &p.history)
+        .filter(|d| d.day.starts_with(month)).map(|d| d.cost).sum();
+    let path = state.data_dir.join("budget-alerts.json");
+    let mut memo = crate::state::read_json(&path).unwrap_or_else(|| json!({}));
+    for (label, period, total, limit) in [
+        ("Daily", day.as_str(), daily, settings.daily_budget),
+        ("Monthly", month, monthly, settings.monthly_budget),
+    ] {
+        if limit > 0.0 && total >= limit && memo[label].as_str() != Some(period) {
+            notify(app, &format!("{label} API budget reached"),
+                &format!("Estimated usage USD {total:.2} of {limit:.2}"));
+            memo[label] = json!(period);
+            crate::state::write_json(&path, &memo);
+        }
+    }
 }
 
 fn summary_memo_path(app: &AppHandle) -> std::path::PathBuf {

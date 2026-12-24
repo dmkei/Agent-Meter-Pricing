@@ -20,8 +20,8 @@ const EVERY: Duration = Duration::from_secs(3 * 3600);
 /// "Later": don't bring the same version up again for this long (or until a restart).
 const LATER_MS: i64 = 12 * 3600 * 1000;
 
-/// Set by the release workflow; builds made anywhere else don't update themselves.
-pub const RELEASE_BUILD: bool = option_env!("AGENTMETER_RELEASE").is_some();
+/// Packaged builds can opt into signed updates from this fork.
+pub const RELEASE_BUILD: bool = !cfg!(debug_assertions);
 
 static STATUS: Mutex<Option<Value>> = Mutex::new(None);
 static BUSY: AtomicBool = AtomicBool::new(false);

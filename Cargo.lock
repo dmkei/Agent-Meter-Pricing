@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "agentmeter"
-version = "0.2.37"
+version = "0.3.0"
 dependencies = [
  "agentmeter-core",
  "arboard",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "agentmeter-core"
-version = "0.2.37"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "memchr",
@@ -47,7 +47,7 @@ dependencies = [
 
 [[package]]
 name = "agentmeter-devserver"
-version = "0.2.37"
+version = "0.3.0"
 dependencies = [
  "tiny_http",
 ]

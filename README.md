@@ -45,6 +45,8 @@ have cost at API prices.
 | **Run-out forecast** | Works out when a limit will run out from your recent pace, and shows `▲ runs out in 40m at this pace` when that's before the reset. |
 | **Pace mark** | A mark on each bar shows how much of the limit window has passed. If the bar is ahead of the mark, you're going faster than usual. |
 | **API-equivalent cost** | Estimates today's, 7-day and 30-day cost at public API prices, e.g. `$44.48 today · 7d $272 · 30d $1,016`. Costs are shown in USD, with CAD or both also available. |
+| **Plan capacity** | Estimates how many tokens your plan includes per week and month, how much you used this month, and what that would cost at API prices. Scaled up from the weekly percentage, because the vendors publish no token numbers. |
+| **Budgets and savings** | Optional daily and monthly API-cost budgets with alerts, and a comparison of this month's API-equivalent cost with your subscription fees. |
 | **Analytics** | Daily token and cost charts (14 or 30 days), an hour-of-day heatmap, usage by project and model, and CSV export. |
 | **Price per token** | A *Models & tasks* page in the dashboard lists the public price per 1M input, output and cache-read tokens for the main Claude, GPT and Gemini models. It reads the same table the cost estimate uses, so the two never disagree. |
 | **Task-to-model notes** | Your own short list of which model to use for which task (for example *quick edits → Haiku*), editable in the dashboard and stored only on your computer. |
@@ -123,7 +125,7 @@ Pick a theme in Dashboard → **Appearance**. Every value stays within safe rang
 On a Mac, Claude Code's login is read from the **Keychain** (`Claude Code-credentials`). When that login expires, AgentMeter renews it and saves it back to the same Keychain item, so macOS may ask once
 whether AgentMeter may use it: choose **Always Allow**. Until you do, Claude shows no limit bars.
 
-Patch notes are in [CHANGELOG.md](CHANGELOG.md). Self-updates are off by default, and this fork publishes no releases.
+Patch notes are in [CHANGELOG.md](CHANGELOG.md). Self-updates are off by default. They point at this fork's releases, and none are published yet.
 
 > Mac only (macOS 11+, Apple Silicon and Intel). This fork has no Windows or Linux code.
 

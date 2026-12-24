@@ -1611,3 +1611,16 @@ table.tbl {
 .rows .row .lb .note-in {
   width: 100%;
 }
+
+.compare, .spend-budget { margin-top: 14px; padding: 16px; }
+.compare .ch, .spend-budget { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
+.compare small, .spend-budget small { color: var(--text-2); }
+.compare-line { display: grid; grid-template-columns: 125px 1fr 105px; align-items: center; gap: 12px; margin: 14px 0; }
+.compare-line b { text-align: right; }
+.compare-line progress, .spend-budget progress { width: 100%; accent-color: var(--accent); }
+.compare-line + .compare-line progress { accent-color: var(--text-3); }
+.fee-inputs { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+
+.capacity progress { display: block; width: 100%; height: 5px; margin-top: 4px; }
+.capacity small { display: block; opacity: 0.65; }
+.card.capacity .s { margin-top: 10px; white-space: normal; overflow: visible; }

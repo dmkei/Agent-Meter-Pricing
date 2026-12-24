@@ -51,6 +51,7 @@
     at: now - 12 * 1000,
     providers: [
       {
+        capacity: { weekTokens: 71_000_000, weekCost: 300, costPartial: false, percent: 61, at: now - 60 * 1000, plan: 'Max' },
         id: 'claude', name: 'Claude', enabled: true, plan: 'Max', source: 'api', authExpiresAt: now + 5 * HOUR, detected: true, logFiles: 42, limitsAt: now - 60 * 1000,
         windows: [
           win('5h', '5H', 63, 2 * HOUR + 13 * MIN, 300, { ratePerHour: 21.4, eta: now + 1 * HOUR + 44 * MIN, exhaustBeforeReset: true }),
@@ -68,6 +69,7 @@
         history: history(5_200_000, 7.8),
       },
       {
+        capacity: { weekTokens: 40_000_000, weekCost: 90, costPartial: true, percent: 29, at: now - 90 * 1000, plan: 'plus' },
         id: 'codex', name: 'Codex', enabled: true, plan: 'plus', source: 'api', authExpiresAt: now + 6 * DAY + 3 * HOUR, detected: true, logFiles: 17, limitsAt: now - 90 * 1000,
         windows: [
           win('5h', '5H', 41, 3 * HOUR + 40 * MIN, 300, { ratePerHour: 9.5 }),
@@ -247,6 +249,7 @@
         { provider: 'claude', model: 'Claude Haiku 5.5', input: 0.1, output: 0.5, cacheRead: 0.01 },
         { provider: 'claude', model: 'Claude Sonnet 5.5', input: 2, output: 10, cacheRead: 0.1 },
         { provider: 'claude', model: 'Claude Opus 5.5', input: 4, output: 20, cacheRead: 0.2 },
+        { provider: 'claude', model: 'Claude Opus 5.6', input: 4, output: 20, cacheRead: 0.2 },
         { provider: 'claude', model: 'Claude Fable 5.2', input: 8, output: 40, cacheRead: 0.2 },
         { provider: 'codex', model: 'GPT-6 Luna', input: 0.1, output: 0.5, cacheRead: 0.01 },
         { provider: 'codex', model: 'GPT-6.1 Terra', input: 1, output: 5, cacheRead: 0.05 },
@@ -254,6 +257,7 @@
         { provider: 'codex', model: 'GPT-6.1 Sol', input: 2, output: 10, cacheRead: 0.1 },
         { provider: 'codex', model: 'GPT-6.2 Sol', input: 2, output: 10, cacheRead: 0.1 },
         { provider: 'codex', model: 'GPT-6.2 Astra', input: 8, output: 40, cacheRead: 0.4 },
+        { provider: 'codex', model: 'GPT-6.3 Astra', input: 8, output: 40, cacheRead: 0.4 },
         { provider: 'codex', model: 'GPT-6 Astra', input: 10, output: 50, cacheRead: 1 },
       ],
     }),

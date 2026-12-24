@@ -153,7 +153,7 @@
 .w.floating .head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 3px;
   height: 36px;
   padding: 0 8px 0 12px;
   border-bottom: 1px solid var(--line);
@@ -174,6 +174,10 @@
   flex: 1;
 }
 .w.floating .upd {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--text-3);
   font-size: 11px;
 }
@@ -876,4 +880,40 @@
   /* the quip fills its whole stage (CHAOS_LINE − CHAOS_STILL), so the 0% bubble that follows
      never leaves a blank beat */
   animation-duration: 3s;
+}
+
+.w .ib.quit,
+.w .reconnect {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: auto;
+  padding: 0 5px;
+  font: 600 11px var(--font);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.w .ib.quit {
+  color: var(--text);
+  margin-left: 4px;
+}
+.w .ib.quit:hover {
+  color: #ff786c;
+  background: rgba(240, 90, 80, 0.12);
+}
+.w .reconnect {
+  border: 1px solid var(--accent-line);
+  border-radius: 5px;
+  background: var(--bg-hover);
+  color: var(--text);
+  height: 22px;
+}
+.w.floating .head { container-type: inline-size; }
+@container (max-width: 305px) {
+  .w.floating .upd, .w.floating .mark { display: none; }
+  .w.floating .head .ib { padding: 0 3px; }
+}
+@container (max-width: 265px) {
+  .w.floating .ttl { display: none; }
 }

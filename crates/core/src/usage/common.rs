@@ -140,7 +140,11 @@ pub struct Balance {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ProviderState {
+    pub last_sync_at: Option<i64>,
     pub plan: Option<String>,
+    /// The last good estimate of the plan's weekly limit in tokens.
+    #[serde(default)]
+    pub capacity: Option<super::ledger::Capacity>,
     pub api_error: Option<String>,
     /// When the stored login token stops working (until the agent renews it).
     #[serde(default)]

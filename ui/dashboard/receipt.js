@@ -636,5 +636,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  root.AM_RECEIPT = { open, close, paint, stats, tweet };
+  root.AM_RECEIPT = { open, close, paint, stats, tweet, planFee };
 })(typeof self !== 'undefined' ? self : this);

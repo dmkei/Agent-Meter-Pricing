@@ -1,7 +1,7 @@
 {
   "name": "agentmeter",
   "private": true,
-  "version": "0.2.37",
+  "version": "0.3.0",
   "description": "Usage monitor for Claude · Codex · Gemini · Grok: taskbar / floating widget (Rust + Tauri)",
   "license": "MIT",
   "scripts": {

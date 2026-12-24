@@ -19,12 +19,14 @@ pub struct Tokens {
     pub output: f64,
     pub cache_read: f64,
     pub cache_write: f64,
+    /// Tokens reported without an input/output or cache breakdown.
+    pub unclassified: f64,
 }
 
 /// Cache reads cost a fraction of fresh input, so they count at 10% to keep providers with
 /// aggressive prompt caching comparable.
 pub fn weigh(t: &Tokens) -> i64 {
-    (t.input + t.output + t.cache_write + t.cache_read * 0.1).round() as i64
+    (t.input + t.output + t.cache_write + t.cache_read * 0.1 + t.unclassified).round() as i64
 }
 
 /// One usage event.
@@ -109,6 +111,21 @@ pub struct TokenStats {
     pub heatmap: Vec<Vec<i64>>,
 }
 
+/// Estimated size of a plan's weekly limit (the vendors publish only percentages).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Capacity {
+    /// Weighted tokens in a full week (cache reads count as 10%).
+    pub week_tokens: i64,
+    /// The same at API list prices; `cost_partial` when some models had no known price.
+    pub week_cost: f64,
+    pub cost_partial: bool,
+    /// How much of the limit was used when this was measured, when, and on which plan.
+    pub percent: f64,
+    pub at: i64,
+    pub plan: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HistoryDay {
     pub day: String,
@@ -163,6 +180,44 @@ impl Ledger {
         self.backfilled.contains(provider)
     }
 
+    /// Have the next refresh read this provider's older logs again.
+    pub fn reset_backfill(&mut self, provider: &str) {
+        self.backfilled.remove(provider);
+    }
+
+    /// Apply the current price table to the recorded events, so a price added or corrected
+    /// in an update also fixes the days still tracked event by event.
+    pub fn reprice(&mut self) {
+        let mut changed = vec![];
+        for (provider, events) in &self.events {
+            for (key, r) in events {
+                let known = r.input + r.output + r.cache_read + r.cache_write;
+                let t = Tokens {
+                    input: r.input as f64,
+                    output: r.output as f64,
+                    cache_read: r.cache_read as f64,
+                    cache_write: r.cache_write as f64,
+                    unclassified: if known == 0 { r.w as f64 } else { 0.0 },
+                };
+                let cost = pricing::cost(provider, r.model.as_deref(), &t);
+                if cost != r.cost {
+                    changed.push((provider.clone(), key.clone(), EventRec { cost, ..r.clone() }));
+                }
+            }
+        }
+        for (provider, key, rec) in changed {
+            let prev = self
+                .events
+                .get_mut(&provider)
+                .and_then(|m| m.insert(key, rec.clone()));
+            if let Some(p) = prev {
+                self.add_daily(&provider, &p, -1);
+            }
+            self.add_daily(&provider, &rec, 1);
+            self.dirty = true;
+        }
+    }
+
     /// Take the daily totals a full read of the logs produced (`other`) for the days up to
     /// and including `last_day`. Per day the larger total wins: a full read beats a day this
     /// ledger only saw part of, and a day whose logs have since been deleted keeps what was
@@ -172,7 +227,7 @@ impl Ledger {
             let mine = self.daily.entry(provider.to_string()).or_default();
             for (day, t) in days.range(..=last_day.to_string()) {
                 if mine.get(day).is_none_or(|m| {
-                    t.w > m.w || (t.w == m.w && t.n == m.n && t.cost > m.cost)
+                    t.w > m.w || (t.w == m.w && t.n == m.n)
                 }) {
                     mine.insert(day.clone(), t.clone());
                 } else if let Some(saved) = mine.get_mut(day) {
@@ -334,6 +389,27 @@ impl Ledger {
             .filter(|r| r.ts < to)
             .map(|r| r.w)
             .sum()
+    }
+
+    /// What 100% of a limit window holds, going by the tokens recorded since `from` and the
+    /// share of the limit (`percent`) they had used up at `at`.
+    pub fn capacity(&self, provider: &str, from: i64, at: i64, percent: f64) -> Option<Capacity> {
+        let (mut w, mut cost, mut unpriced) = (0i64, 0.0, 0i64);
+        for r in self.events_since(provider, from).filter(|r| r.ts <= at) {
+            w += r.w;
+            cost += r.cost.unwrap_or(0.0);
+            if r.cost.is_none() {
+                unpriced += r.w;
+            }
+        }
+        (w > 0 && percent > 0.0).then(|| Capacity {
+            week_tokens: (w as f64 / percent * 100.0).round() as i64,
+            week_cost: cost / percent * 100.0,
+            cost_partial: unpriced > 0,
+            percent,
+            at,
+            plan: None,
+        })
     }
 
     pub fn stats(&self, provider: &str, now: i64) -> TokenStats {
@@ -504,12 +580,13 @@ impl Ledger {
         }
         // Recover estimates for retained events when a Codex model gains a list price.
         if let Some(events) = data.events.get_mut("codex") {
-            for (_, event) in events.iter_mut().filter(|(_, event)| event.cost.is_none()) {
+            for (_, event) in events.iter_mut().filter(|(_, event)| event.cost.is_none() && event.input + event.output + event.cache_read + event.cache_write > 0) {
                 let tokens = Tokens {
                     input: event.input as f64,
                     output: event.output as f64,
                     cache_read: event.cache_read as f64,
                     cache_write: event.cache_write as f64,
+                    unclassified: 0.0,
                 };
                 if let Some(cost) = pricing::cost("codex", event.model.as_deref(), &tokens) {
                     event.cost = Some(cost);
@@ -722,7 +799,8 @@ mod tests {
                 input: 1000.0,
                 output: 500.0,
                 cache_read: 10000.0,
-                cache_write: 2000.0
+                cache_write: 2000.0,
+                unclassified: 0.0,
             }),
             4500
         );

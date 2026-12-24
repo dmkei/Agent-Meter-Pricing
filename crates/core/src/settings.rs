@@ -252,6 +252,10 @@ pub struct Settings {
     pub strip_height: f64,
     /// Width of the card, px (260..420).
     pub card_width: f64,
+    pub show_dock: bool,
+    pub daily_budget: f64,
+    pub monthly_budget: f64,
+    pub widget_order: Vec<String>,
     /// Widget corner radius, px (0..16).
     pub corner_radius: f64,
     pub always_on_top: bool,
@@ -324,6 +328,10 @@ impl Default for Settings {
             bar_width: 58.0,
             strip_height: 40.0,
             card_width: 312.0,
+            show_dock: false,
+            daily_budget: 0.0,
+            monthly_budget: 0.0,
+            widget_order: Vec::new(),
             corner_radius: 10.0,
             always_on_top: true,
             lock_position: false,
@@ -478,6 +486,8 @@ impl Settings {
         t.ui_scale = clamp_or(t.ui_scale, 0.9, 1.25, 1.0);
         self.bar_width = clamp_or(self.bar_width, 40.0, 120.0, 58.0);
         self.strip_height = clamp_or(self.strip_height, 32.0, 56.0, 40.0);
+        self.daily_budget = clamp_or(self.daily_budget, 0.0, 1e9, 0.0);
+        self.monthly_budget = clamp_or(self.monthly_budget, 0.0, 1e9, 0.0);
         self.card_width = clamp_or(self.card_width, 260.0, 420.0, 312.0);
         self.corner_radius = clamp_or(self.corner_radius, 0.0, 16.0, 10.0);
         if !self.opacity.is_finite() {

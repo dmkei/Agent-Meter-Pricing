@@ -66,7 +66,8 @@
       if (fc) lines.push(tr('w.tipForecast', { fc }));
       else if (w.ratePerHour) lines.push(tr('w.tipRate', { r: w.ratePerHour.toFixed(1) }));
     }
-    if (isOld(p, now)) lines.push(tr('ag.limitsAt', { t: U.relTime(p.limitsAt, now) }));
+    const sync = p.lastSyncAt || p.limitsAt || p.balance?.at;
+    if (sync) lines.push('Last successful sync ' + U.fmtDateTime(sync));
     const bal = balanceOf(p);
     for (const b of bal ? bal.infos : []) {
       lines.push(tr('bal.tipLine', { amount: U.fmtBalance(b.total, b.currency), granted: U.fmtBalance(b.granted, b.currency), topped: U.fmtBalance(b.toppedUp, b.currency) }));
@@ -324,11 +325,30 @@
     return `<button class="ib period${on ? ' on' : ''}" data-act="period" title="${t}" aria-label="${t}" aria-pressed="${on}">${periodIcon(per)}</button>`;
   }
 
+  function connectionStatus(p, now) {
+    if (!p.apiError) return '';
+    if (/login expired|login not found|log in again/i.test(p.apiError)) {
+      const label = esc(tr('w.reconnect'));
+      return `<button class="reconnect" data-act="agents" title="${esc(p.apiError)}" aria-label="${esc(p.name)} ${label}">${label}</button>`;
+    }
+    return isOld(p, now) ? `<span class="fc" title="${esc(p.apiError)}">⚠</span>` : '';
+  }
+
+  function widgetCost(p, settings) {
+    const cost = statCost(p, settings);
+    if (!cost && statTokens(p, settings) > 0) {
+      return `<span title="${esc(tr('w.noPrice'))}">${esc(tr('w.unpriced'))}</span>`;
+    }
+    return U.fmtMoney(cost);
+  }
+
   function shownProviders(usage, settings) {
+    const order = settings.widgetOrder || [];
+    const rank = (id) => order.includes(id) ? order.indexOf(id) : order.length;
     return (usage.providers || []).filter((p) => {
       const cfg = (settings.providers || {})[p.id] || {};
       return p.enabled && cfg.visible !== false && p.detected;
-    });
+    }).sort((a, b) => rank(a.id) - rank(b.id));
   }
 
   // ------------------------------------------------------------------ taskbar (docked)
@@ -345,6 +365,7 @@
       let html = `<div class="prov" data-id="${p.id}" title="${esc(tooltip(p, settings, now))}">`;
       if (o.logo) html += `<span class="lg">${logo(p.id, h >= 34 ? 18 : 16)}${active}</span>`;
       if (o.name) html += `<span class="nm">${esc(p.name)}</span>`;
+      html += connectionStatus(p, now);
       if (bubble) html += bubble;
       const bal = balanceOf(p);
       if (!ws.length && bal) {
@@ -353,7 +374,7 @@
         const warn = isLow(bal) || !bal.available ? ' low' : '';
         if (b) html += `<span class="bal${warn}"><small>${esc(b.currency)}</small>${esc(U.fmtBalance(b.total, ''))}</span>`;
         else html += `<span class="bal${warn}">${esc(noLinesText(bal))}</span>`;
-      } else if (!ws.length) {
+      } else if (!ws.length && !o.tokens) {
         html += `<span class="tok">${U.fmtNum(statTokens(p, settings))}</span>`;
       }
       for (let i = 0; i < ws.length; i += rowsMax) {
@@ -374,7 +395,7 @@
       if ((o.tokens || o.cost) && U.hasTokens(p.id) && !U.balanceOnly(p)) {
         html += `<div class="ex">`;
         if (o.tokens) html += `<span>${U.fmtNum(statTokens(p, settings))}</span>`;
-        if (o.cost) html += `<span>${U.fmtMoney(statCost(p, settings))}</span>`;
+        if (o.cost) html += `<span>${widgetCost(p, settings)}</span>`;
         html += `</div>`;
       }
       blocks.push(html + `</div>`);
@@ -392,7 +413,7 @@
     // the today ↔ 7 days switch sits by the gear when the strip shows any tokens or cost
     const showsTokens = o.tokens || o.cost || shownProviders(usage, settings).some((p) => !U.visibleWindows(p, settings, o).length);
     const per = showsTokens ? periodButton(settings) : '';
-    const gear = `<span class="sep"></span>${per}${o.gear !== false ? `<button class="ib gear" data-act="settings" title="${gl}" aria-label="${gl}">${ICON.gear}</button>` : ''}${hideButton(settings)}`;
+    const gear = `<span class="sep"></span><button class="ib" data-act="refresh" title="Refresh" aria-label="Refresh">${ICON.refresh}</button>${per}${o.gear !== false ? `<button class="ib gear" data-act="settings" title="${gl}" aria-label="${gl}">${ICON.gear}</button>` : ''}${hideButton(settings)}${quitButton()}`;
     const free = ctx.docked === false ? ' free' : '';
     return `<div class="w taskbar${free}" style="--h:${h}px;--op:${settings.opacity}">${blocks.join('<span class="sep"></span>')}${gear}</div>`;
   }
@@ -402,6 +423,11 @@
     const k = (settings.hotkeyVisible || '').trim();
     const t = esc(k ? tr('w.hideKey', { k }) : tr('w.hide'));
     return `<button class="ib" data-act="hide" title="${t}" aria-label="${t}">${ICON.eyeOff}</button>`;
+  }
+
+  function quitButton() {
+    const label = esc(tr('w.quit'));
+    return `<button class="ib quit" data-act="quit" title="${label}" aria-label="${label}">${ICON.power}<span>Quit</span></button>`;
   }
 
   function sysMeter(v) {
@@ -433,6 +459,7 @@
       `<button class="ib" data-act="dashboard" title="${esc(tr('w.dashboard'))}">${ICON.panel}</button>` +
       (o.gear !== false ? `<button class="ib" data-act="settings" title="${esc(tr('w.settings'))}" aria-label="${esc(tr('w.settings'))}">${ICON.gear}</button>` : '') +
       hideButton(settings) +
+      quitButton() +
       `</header>`;
     for (const p of list) {
       const ws = U.visibleWindows(p, settings, o);
@@ -444,6 +471,7 @@
       html += `<div class="ph">`;
       if (o.logo) html += logo(p.id, 18);
       if (o.name) html += `<span class="nm">${esc(p.name)}</span>`;
+      html += connectionStatus(p, now);
       if (mood) html += `<span class="mo" aria-hidden="true" style="animation-delay:-${Math.round(now - mood.at)}ms">${mood.emoji}</span>`;
       if (p.plan) html += `<span class="plan">${esc(p.plan)}</span>`;
       html += `<span class="sp"></span>`;
@@ -497,8 +525,9 @@
       const stats = [];
       const counted = U.hasTokens(p.id) && !U.balanceOnly(p);
       if (o.tokens && counted) stats.push(tr(`w.${period(settings)}`, { n: U.fmtNum(statTokens(p, settings)) }));
-      if (o.cost && counted) stats.push(`<b>${U.fmtMoney(statCost(p, settings))}</b> <span title="${esc(tr('w.costTitle'))}">${esc(tr('w.cost'))}</span>`);
+      if (o.cost && counted) stats.push(`<b>${widgetCost(p, settings)}</b> <span title="${esc(tr('w.costTitle'))}">${esc(tr('w.cost'))}</span>`);
       if (stats.length) html += `<div class="st">${stats.join('<i></i>')}</div>`;
+
       html += `</section>`;
     }
     if (!list.length) html += `<section class="prov empty">${tr('w.noAgents')}</section>`;
@@ -509,6 +538,7 @@
   }
 
   const ICON = {
+    power: '<svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>',
     refresh: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>',
     eyeOff: '<svg viewBox="0 0 24 24"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>',
     panel: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>',

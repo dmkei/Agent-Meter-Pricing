@@ -20,3 +20,11 @@
 - Analytics shows the total for the chosen range, and the All range lines up agents with different history lengths by date
 - Added a hide button on the widget (next to ⚙); Shift+PageUp brings it back
 - Claude limits no longer disappear when the Claude Code login in Keychain expires: the app renews it and saves it back to Keychain
+- Added API-equivalent spend by model, and receipts for any day, any month or all time, with sharing on Threads
+- Added optional daily and monthly API budgets with alerts, a comparison with the previous period, and subscription savings
+- Added widget order, a Refresh and a Quit button on the widget, a Reconnect button when a login expires, and an option to show the app in the Dock
+- Codex sessions that report only a total are now counted, without a cost estimate
+- Update checks now point at this fork's releases
+- Added a Plan capacity card to Overview: estimated tokens per week and month your plan includes, how much of that you used this month, and what it would cost at API prices
+- Fixed Codex usage going missing for sessions started in an earlier month and still in use; the missed days are read again once
+- Corrected prices for Claude Opus 5.6 (was priced as Opus 5) and added GPT-6.3 Astra; recorded costs are updated
