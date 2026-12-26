@@ -8,6 +8,7 @@
 //! * Daily totals (tokens + cost) are kept for good: they are the all-time record, filled
 //!   once from every log still on disk (see [`Ledger::merge_backfill`]).
 
+use super::spend::{SessionStat, Spend};
 use crate::pricing;
 use crate::time::{day_key, local_date, local_hour, DAY, HOUR};
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,8 @@ pub struct Tokens {
     pub output: f64,
     pub cache_read: f64,
     pub cache_write: f64,
+    /// The part of `cache_write` kept for an hour, which costs more than the usual 5 minutes.
+    pub cache_write_1h: f64,
     /// Tokens reported without an input/output or cache breakdown.
     pub unclassified: f64,
 }
@@ -27,6 +30,10 @@ pub struct Tokens {
 /// aggressive prompt caching comparable.
 pub fn weigh(t: &Tokens) -> i64 {
     (t.input + t.output + t.cache_write + t.cache_read * 0.1 + t.unclassified).round() as i64
+}
+
+fn is_zero(n: &i64) -> bool {
+    *n == 0
 }
 
 /// One usage event.
@@ -38,6 +45,8 @@ pub struct EventRec {
     pub output: i64,
     pub cache_read: i64,
     pub cache_write: i64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub cache_write_1h: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -45,6 +54,23 @@ pub struct EventRec {
     /// Estimated USD at API list prices; `None` when the model has no known price.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cost: Option<f64>,
+    /// The conversation it belongs to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<String>,
+}
+
+impl EventRec {
+    pub(super) fn tokens(&self) -> Tokens {
+        let known = self.input + self.output + self.cache_read + self.cache_write;
+        Tokens {
+            input: self.input as f64,
+            output: self.output as f64,
+            cache_read: self.cache_read as f64,
+            cache_write: self.cache_write as f64,
+            cache_write_1h: self.cache_write_1h as f64,
+            unclassified: if known == 0 { self.w as f64 } else { 0.0 },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -109,6 +135,11 @@ pub struct TokenStats {
     pub models_all: Vec<Breakdown>,
     /// 7 rows (6 days ago → today) × 24 local hours of weighted tokens.
     pub heatmap: Vec<Vec<i64>>,
+    /// The last 7 days by session and by kind of token.
+    #[serde(default)]
+    pub sessions: Vec<SessionStat>,
+    #[serde(default)]
+    pub spend: Spend,
 }
 
 /// Estimated size of a plan's weekly limit (the vendors publish only percentages).
@@ -145,6 +176,15 @@ pub struct LedgerData {
     /// Providers whose older logs were already read into the daily totals.
     pub backfilled: BTreeSet<String>,
     pub model_history: bool,
+    pub titles: BTreeMap<String, BTreeMap<String, Title>>,
+}
+
+/// A conversation's name.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Title {
+    pub text: String,
+    /// Given by the user, not generated.
+    pub own: bool,
 }
 
 const LEDGER_VERSION: u32 = 2;
@@ -158,6 +198,7 @@ pub struct Ledger {
     last_event_at: HashMap<String, i64>,
     pending: BTreeMap<String, i64>,
     backfilled: BTreeSet<String>,
+    titles: BTreeMap<String, BTreeMap<String, Title>>,
     pub dirty: bool,
 }
 
@@ -171,6 +212,7 @@ impl Ledger {
             last_event_at: HashMap::new(),
             pending: BTreeMap::new(),
             backfilled: BTreeSet::new(),
+            titles: BTreeMap::new(),
             dirty: false,
         }
     }
@@ -191,15 +233,7 @@ impl Ledger {
         let mut changed = vec![];
         for (provider, events) in &self.events {
             for (key, r) in events {
-                let known = r.input + r.output + r.cache_read + r.cache_write;
-                let t = Tokens {
-                    input: r.input as f64,
-                    output: r.output as f64,
-                    cache_read: r.cache_read as f64,
-                    cache_write: r.cache_write as f64,
-                    unclassified: if known == 0 { r.w as f64 } else { 0.0 },
-                };
-                let cost = pricing::cost(provider, r.model.as_deref(), &t);
+                let cost = pricing::cost(provider, r.model.as_deref(), &r.tokens());
                 if cost != r.cost {
                     changed.push((provider.clone(), key.clone(), EventRec { cost, ..r.clone() }));
                 }
@@ -309,22 +343,32 @@ impl Ledger {
             output: t.output.round() as i64,
             cache_read: t.cache_read.round() as i64,
             cache_write: t.cache_write.round() as i64,
+            cache_write_1h: t.cache_write_1h.round() as i64,
             model: model.map(String::from),
             project: project.filter(|p| !p.is_empty()).map(String::from),
             cost: pricing::cost(provider, model, &t),
+            session: None,
         };
         if rec.w <= 0 && rec.input + rec.output + rec.cache_read + rec.cache_write <= 0 {
             return 0;
         }
         let prev = self.events.get(provider).and_then(|m| m.get(key)).cloned();
         if let Some(p) = &prev {
-            if p.w == rec.w && p.input == rec.input && p.output == rec.output {
+            if p.w == rec.w
+                && p.input == rec.input
+                && p.output == rec.output
+                && p.cache_write_1h == rec.cache_write_1h
+            {
                 return 0;
             }
             self.add_daily(provider, p, -1);
         }
         self.add_daily(provider, &rec, 1);
         let delta = rec.w - prev.as_ref().map(|p| p.w).unwrap_or(0);
+        let rec = EventRec {
+            session: prev.and_then(|p| p.session),
+            ..rec
+        };
         self.events
             .entry(provider.to_string())
             .or_default()
@@ -338,6 +382,30 @@ impl Ledger {
         }
         self.dirty = true;
         delta
+    }
+
+    /// Say which conversation a recorded event belongs to. The first one stays: a resumed
+    /// session copies the events of the one it continues.
+    pub fn tag_session(&mut self, provider: &str, key: &str, session: &str) {
+        let rec = self.events.get_mut(provider).and_then(|m| m.get_mut(key));
+        if let Some(r) = rec.filter(|r| r.session.is_none()) {
+            r.session = Some(session.to_string());
+            self.dirty = true;
+        }
+    }
+
+    /// Name a conversation. A generated title never replaces the user's own.
+    pub fn set_title(&mut self, provider: &str, session: &str, text: &str, own: bool) {
+        let titles = self.titles.entry(provider.to_string()).or_default();
+        let text: String = text.trim().chars().take(120).collect();
+        if text.is_empty() || titles.get(session).is_some_and(|t| t.own && !own) {
+            return;
+        }
+        titles.insert(session.to_string(), Title { text, own });
+    }
+
+    pub(super) fn title(&self, provider: &str, session: &str) -> Option<String> {
+        Some(self.titles.get(provider)?.get(session)?.text.clone())
     }
 
     /// Whether an event is already recorded under this key.
@@ -369,9 +437,14 @@ impl Ledger {
         for m in self.events.values_mut() {
             m.retain(|_, r| r.ts >= cutoff);
         }
+        for (provider, titles) in self.titles.iter_mut() {
+            let events = self.events.get(provider).into_iter().flat_map(|m| m.values());
+            let live: BTreeSet<&str> = events.filter_map(|r| r.session.as_deref()).collect();
+            titles.retain(|id, _| live.contains(id.as_str()));
+        }
     }
 
-    fn events_since<'a>(
+    pub(super) fn events_since<'a>(
         &'a self,
         provider: &str,
         from: i64,
@@ -497,6 +570,8 @@ impl Ledger {
             models_all: models_all.into_values().collect(),
             projects: top(projects),
             heatmap,
+            sessions: self.sessions(provider, now),
+            spend: self.spend(provider, now),
         }
     }
 
@@ -548,6 +623,7 @@ impl Ledger {
         LedgerData {
             v: LEDGER_VERSION,
             model_history: true,
+            titles: self.titles.clone(),
             events: self
                 .events
                 .iter()
@@ -586,7 +662,7 @@ impl Ledger {
                     output: event.output as f64,
                     cache_read: event.cache_read as f64,
                     cache_write: event.cache_write as f64,
-                    unclassified: 0.0,
+                    ..Default::default()
                 };
                 if let Some(cost) = pricing::cost("codex", event.model.as_deref(), &tokens) {
                     event.cost = Some(cost);
@@ -623,6 +699,7 @@ impl Ledger {
         self.daily = data.daily.into_iter().collect();
         self.last_event_at = data.last_event_at.into_iter().collect();
         self.pending = data.pending;
+        self.titles = data.titles;
         self.backfilled = data.backfilled;
         true
     }
@@ -800,7 +877,7 @@ mod tests {
                 output: 500.0,
                 cache_read: 10000.0,
                 cache_write: 2000.0,
-                unclassified: 0.0,
+                ..Default::default()
             }),
             4500
         );

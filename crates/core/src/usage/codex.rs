@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 struct FileCtx {
     model: Option<String>,
     project: Option<String>,
+    session: Option<String>,
     /// A session Codex started by itself.
     background: bool,
 }
@@ -36,6 +37,13 @@ impl FileCtx {
         }
         if let Some(p) = str_of(payload.get("cwd")).and_then(project_name) {
             self.project = Some(p);
+        }
+        // work Codex hands to another thread belongs to the one that asked for it; the first
+        // meta is the file's own, later ones are copied history
+        if self.session.is_none() {
+            self.session = str_of(payload.get("parent_thread_id"))
+                .or_else(|| str_of(payload.get("id")))
+                .map(String::from);
         }
         if payload.get("source").is_some() || payload.get("thread_source").is_some() {
             self.background = is_background(payload);
@@ -75,6 +83,16 @@ fn read_meta(path: &Path) -> Option<FileCtx> {
     Some(fc)
 }
 
+/// `session_index.jsonl` holds the name of every thread; the last line for an id wins.
+fn read_titles(ledger: &mut Ledger, home: &Path) {
+    let text = std::fs::read_to_string(home.join("session_index.jsonl")).unwrap_or_default();
+    for rec in text.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
+        if let (Some(id), Some(name)) = (str_of(rec.get("id")), str_of(rec.get("thread_name"))) {
+            ledger.set_title("codex", id, name, true);
+        }
+    }
+}
+
 pub const USAGE_URL: &str = "https://chatgpt.com/backend-api/wham/usage";
 
 #[derive(Default)]
@@ -109,6 +127,7 @@ impl Provider for Codex {
         let mut files = 0;
         let mut snaps = Vec::new();
         for home in Self::homes(ctx) {
+            read_titles(ctx.ledger, &home);
             for sub in ["sessions", "archived_sessions"] {
                 let root = home.join(sub);
                 // Folders are named after the day a session started, and a session can go on for
@@ -291,7 +310,7 @@ fn on_record(
             cache_read: cached,
             output: num(last.get("output_tokens")),
             cache_write: 0.0,
-            unclassified: 0.0,
+            ..Default::default()
         };
         // Some desktop/remote sessions report only total_tokens. Count those tokens
         // without assuming a price or inventing an input/output split.
@@ -316,6 +335,9 @@ fn on_record(
             files.get(file).and_then(|f| f.project.as_deref()),
             now,
         );
+        if let Some(id) = files.get(file).and_then(|f| f.session.as_deref()) {
+            ledger.tag_session("codex", &key, id);
+        }
     }
 
     if background {
@@ -387,6 +409,7 @@ fn apply_snaps(state: &mut ProviderState, held: &mut HashMap<String, i64>, mut s
         if let Some(plan) = snap.plan {
             state.plan = Some(plan);
         }
+        state.record_week();
     }
 }
 

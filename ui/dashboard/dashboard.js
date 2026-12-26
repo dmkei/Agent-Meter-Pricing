@@ -350,6 +350,7 @@
       const lastUsage = p.tokens?.lastEventAt;
       const syncLabel = lastSync ? 'Last successful sync ' + U.fmtDateTime(lastSync) : 'No account sync recorded';
       html += `<div class="note muted">${esc(syncLabel)}${lastUsage ? ' · Last activity ' + esc(U.relTime(lastUsage, now)) : ''}</div>`;
+      if (p.service) html += `<div class="note-row"><div class="note">⚠ ${esc(p.service.text)}</div><button class="btn sm" data-act="service" data-id="${p.id}">${esc(tr('svc.open'))}</button></div>`;
       const offIds = (cfgOf(p.id).hiddenWindows || []).filter((id) => FABLE_IDS.includes(id));
       const wins = p.windows.filter((w) => !offIds.includes(w.id));
       if (wins.length) html += wins.map((w) => limitRow(w, now)).join('');
@@ -417,6 +418,95 @@
     return tr('kpi.allSince', { d });
   }
 
+  // ---------------------------------------------------------------- where tokens go
+  const KINDS = [
+    ['cacheWrite', 'var(--accent)'],
+    ['cacheRead', '#6f9bd8'],
+    ['output', '#8fb573'],
+    ['input', '#b58fc4'],
+  ];
+  const share = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
+
+  /** What stands out in an agent's last 7 days, the largest saving first. */
+  function spendTips(p) {
+    const sp = p.tokens.spend;
+    const total = p.tokens.costWeek;
+    const tips = [];
+    const long = share(sp.long.cost, total);
+    if (long >= 25) tips.push(tr('sp.tipLong', { p: long }));
+    const again = share(sp.rebuilt.cost, total);
+    if (again >= 5) {
+      const why = [];
+      if (sp.rebuiltIdle.cost > 0) why.push(tr('sp.tipIdle', { v: U.fmtMoneyBrief(sp.rebuiltIdle.cost) }));
+      if (sp.rebuiltSwitch.cost > 0) why.push(tr('sp.tipSwitch', { v: U.fmtMoneyBrief(sp.rebuiltSwitch.cost) }));
+      tips.push([tr('sp.tipAgain', { n: sp.rebuilds, v: U.fmtMoneyBrief(sp.rebuilt.cost), p: again }), ...why, tr('sp.tipOther')].join(' '));
+    }
+    const model = [...(p.tokens.modelsWeek || [])].sort((a, b) => b.cost - a.cost)[0];
+    if (model && share(model.cost, total) >= 60 && /opus|fable|astra/i.test(model.name)) {
+      tips.push(tr('sp.tipModel', { m: model.name, p: share(model.cost, total) }));
+    }
+    return tips;
+  }
+
+  function spendCard(p) {
+    const sp = p.tokens.spend;
+    const total = KINDS.reduce((sum, [k]) => sum + sp[k].cost, 0);
+    const context = sp.input.tokens + sp.cacheRead.tokens + sp.cacheWrite.tokens;
+    const bar = KINDS.map(([k, color]) => `<i style="width:${total ? (sp[k].cost / total) * 100 : 0}%;background:${color}"></i>`).join('');
+    const legend = KINDS.filter(([k]) => sp[k].tokens > 0).map(([k, color]) =>
+      `<div title="${esc(tr(`sp.${k}.sub`))}"><span><i style="background:${color}"></i>${esc(tr(`sp.${k}`))}</span><b>${U.fmtMoneyHtml(sp[k].cost)}</b><small>${share(sp[k].cost, total)}% · ${esc(tr('sp.tokens', { n: U.fmtNum(sp[k].tokens) }))}</small></div>`).join('');
+    const tips = spendTips(p).map((t) => `<li>${esc(t)}</li>`).join('');
+    return `<section class="card spend"><div class="ch">${R.logo(p.id, 18)}<b>${esc(p.name)}</b><span>${esc(tr('sp.hit', { p: share(sp.cacheRead.tokens, context) }))}</span><b class="ch-total">${U.fmtMoneyHtml(p.tokens.costWeek)}</b></div>` +
+      `<div class="split" role="img" aria-label="${esc(tr('sp.kinds'))}">${bar}</div><div class="kinds">${legend}</div>` +
+      (tips ? `<ul class="tips">${tips}</ul>` : `<p class="muted">${esc(tr('sp.noTips'))}</p>`) + `</section>`;
+  }
+
+  function sessionTable(list) {
+    const now = Date.now();
+    const total = list.reduce((sum, p) => sum + p.tokens.costWeek, 0);
+    const rows = list.flatMap((p) => (p.tokens.sessions || []).filter((s) => s.w > 0).map((s) => ({ p, s })))
+      .sort((a, b) => b.s.cost - a.s.cost || b.s.w - a.s.w)
+      .slice(0, 15);
+    if (!rows.length) return `<div class="card empty">${esc(tr('an.noRecords'))}</div>`;
+    const heads = [['sp.context', ''], ['an.colTokens', ''], ['an.colCost', ''], ['sp.share', '']].map(([k]) => `<th class="r">${esc(tr(k))}</th>`).join('');
+    return `<div class="card"><table class="tbl sessions"><colgroup><col/><col class="c-num"/><col class="c-num"/><col class="c-cost"/><col class="c-num"/></colgroup><thead><tr><th>${esc(tr('sp.session'))}</th>${heads}</tr></thead><tbody>` +
+      rows.map(({ p, s }) => {
+        const name = s.title || tr('sp.untitled');
+        const about = [s.project, s.model, tr('sp.requests', { n: s.requests }), U.relTime(s.last, now)].filter(Boolean).join(' · ');
+        return `<tr><td class="nm" title="${esc(name)}">${R.logo(p.id, 13)} ${esc(name)}<small>${esc(about)}</small></td><td class="r">${U.fmtNum(s.peakContext)}</td><td class="r">${U.fmtNum(s.w)}</td>` +
+          `<td class="r">${s.costPartial ? '≥ ' : ''}${U.fmtMoneyHtml(s.cost)}</td><td class="r">${share(s.cost, total)}%</td></tr>`;
+      }).join('') + `</tbody></table></div>`;
+  }
+
+  function spend() {
+    const list = providers().filter((p) => p.enabled && isShown(p) && p.tokens && p.tokens.spend && p.tokens.week > 0);
+    let html = pageHead();
+    if (!list.length) return html + `<div class="card empty">${esc(tr('an.noRecords'))}</div>`;
+    html += list.map(spendCard).join('');
+    html += `<h2>${esc(tr('sp.sessions'))}</h2>${sessionTable(list)}<div class="tip-line">${esc(tr('sp.note'))}</div>`;
+    return html;
+  }
+
+  // ---------------------------------------------------------------- weekly limit history
+  function weekHistory() {
+    const now = Date.now();
+    const list = selected().filter((p) => (p.weeks || []).length);
+    if (!list.length) return '';
+    const cards = list.map((p) => {
+      const weeks = p.weeks.slice(-12);
+      const done = weeks.filter((w) => w.resetsAt <= now);
+      const full = done.filter((w) => w.peak >= 90).length;
+      const verdict = done.length < 3 ? tr('wk.early') : full * 2 >= done.length ? tr('wk.tight', { n: full, t: done.length }) : full ? tr('wk.some', { n: full, t: done.length }) : tr('wk.fits', { t: done.length });
+      const bars = weeks.map((w) => {
+        const day = new Date(w.resetsAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+        const sev = U.severity(w.peak, S.settings.alertThresholds);
+        return `<div class="wk ${sev}${w.resetsAt > now ? ' now' : ''}" title="${esc(tr('wk.tip', { p: Math.round(w.peak), d: day }))}"><b>${Math.round(w.peak)}%</b><span><i style="height:${Math.min(100, w.peak)}%"></i></span><small>${esc(w.resetsAt > now ? tr('wk.now') : day)}</small></div>`;
+      }).join('');
+      return `<div class="card weeks"><div class="ch">${R.logo(p.id, 16)}<b>${esc(p.name)}</b><span>${esc(verdict)}</span></div><div class="wks">${bars}</div></div>`;
+    }).join('');
+    return `<h2>${esc(tr('wk.title'))}</h2>${cards}<div class="tip-line">${esc(tr('wk.note'))}</div>`;
+  }
+
   // ---------------------------------------------------------------- analytics
   function analytics() {
     const chips = U.STACK_ORDER.map((id) => {
@@ -426,7 +516,7 @@
     let html = pageHead(`<button class="btn" data-act="export"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>${esc(tr('an.export'))}</button>`);
     html += `<div class="toolbar">${seg('metric', [['tokens', esc(tr('an.tokens'))], ['cost', esc(tr('an.cost'))]], ui.metric)}${seg('range', [[14, esc(tr('an.d14'))], [30, esc(tr('an.d30'))], ['all', esc(tr('an.all'))]], ui.range)}<span class="sp"></span><div class="chips">${chips}</div></div>`;
     html += `<div class="card chart-card"><div class="ch"><b>${esc(ui.metric === 'cost' ? tr('an.dailyCost') : tr('an.dailyTokens'))}</b><span>${esc(ui.metric === 'cost' ? tr('an.costNote') : tr('an.tokNote'))}</span><b id="daily-total" class="ch-total"></b></div><div id="daily"></div></div>`;
-    html += comparison() + savingsCalculator();
+    html += weekHistory() + comparison() + savingsCalculator();
     html += `<h2>${esc(tr('an.heat'))}</h2><div class="card" id="heat"></div>`;
     html += `<div class="grid2 fit-tbl" style="margin-top:14px"><div class="card"><h2 style="margin-top:0">${esc(tr('an.byProject'))}</h2>${breakdownTable('projects')}</div><div class="card"><h2 style="margin-top:0">${esc(tr('an.byModel'))}</h2>${breakdownTable('models')}</div></div>`;
     return html;
@@ -868,6 +958,8 @@
     html += rowT('al.sum', seg('summary', [['off', esc(tr('al.sum.off'))], ['daily', esc(tr('al.sum.daily'))], ['weekly', esc(tr('al.sum.weekly'))]], s.summary || 'off'));
     html += rowT('al.sum.hour', `<input class="inp num" type="number" min="0" max="23" data-set="summaryHour" value="${s.summaryHour ?? 18}"/>`);
     html += rowT('al.tray', sw('data-set="trayGauge"', s.trayGauge));
+    html += rowT('al.trayText', sw('data-set="trayText"', s.trayText));
+    html += rowT('al.service', sw('data-set="serviceStatus"', s.serviceStatus));
     html += `</div>`;
     html += `<h2>${esc(tr('al.hotkeys'))}</h2><div class="card rows">`;
     for (const [key, label] of HOTKEYS) {
@@ -1020,7 +1112,7 @@
   $('#tb-update').addEventListener('click', () => openNotes());
 
   // ---------------------------------------------------------------- render & events
-  const PAGES = { overview, analytics, display, appearance, agents, guide, alerts, general };
+  const PAGES = { overview, spend, analytics, display, appearance, agents, guide, alerts, general };
 
   function typing() {
     const a = document.activeElement;
@@ -1145,6 +1237,9 @@
         ui.spendView = el.dataset.value;
         render();
         document.querySelector('[data-act="spend-view"][aria-pressed="true"]')?.focus();
+        break;
+      case 'service':
+        api.openUrl(providers().find((p) => p.id === id).service.url);
         break;
       case 'receipt':
         window.AM_RECEIPT.open(S, { toast });

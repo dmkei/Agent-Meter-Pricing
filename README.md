@@ -46,6 +46,9 @@ have cost at API prices.
 | **Pace mark** | A mark on each bar shows how much of the limit window has passed. If the bar is ahead of the mark, you're going faster than usual. |
 | **API-equivalent cost** | Estimates today's, 7-day and 30-day cost at public API prices, e.g. `$44.48 today · 7d $272 · 30d $1,016`. Costs are shown in USD, with CAD or both also available. |
 | **Plan capacity** | Estimates how many tokens your plan includes per week and month, how much you used this month, and what that would cost at API prices. Scaled up from the weekly percentage, because the vendors publish no token numbers. |
+| **Where tokens go** | The last 7 days split into saving context, re-reading it, answers and new input, the most expensive sessions by name, and what would make your limits last longer. |
+| **Weekly limit history** | How far you used each weekly limit, and whether your plan fits. |
+| **Outage check** | Marks an agent when the official Claude or OpenAI status page reports a problem. Can be turned off in Alerts. |
 | **Budgets and savings** | Optional daily and monthly API-cost budgets with alerts, and a comparison of this month's API-equivalent cost with your subscription fees. |
 | **Analytics** | Daily token and cost charts (14 or 30 days), an hour-of-day heatmap, usage by project and model, and CSV export. |
 | **Price per token** | A *Models & tasks* page in the dashboard lists the public price per 1M input, output and cache-read tokens for the main Claude, GPT and Gemini models. It reads the same table the cost estimate uses, so the two never disagree. |
@@ -161,7 +164,9 @@ already saved**.
   it the same way Claude Code does and saves it back to the same file. It does this because Claude Code sessions
   inside the Claude desktop app don't refresh that file. Other CLIs' tokens are read-only.
 - The only network requests go to the endpoints in the table, the Claude login refresh (`platform.claude.com`),
-  the USD → CAD exchange rate (`open.er-api.com`), and update checks (GitHub Releases).
+  the USD → CAD exchange rate (`open.er-api.com`), the public status pages (`status.claude.com`, `status.openai.com`),
+  and update checks (GitHub Releases).
+- Session names are read from the agents' own logs and kept only in AgentMeter's data folder on your Mac.
 - MiniMax, Z.AI and DeepSeek API keys are kept in AgentMeter's settings file on this computer and are only sent to their official endpoints above. The app's windows never receive a key: they only see a masked form such as `sk-…f3a9`, and keys are never logged.
 
 ### Custom command

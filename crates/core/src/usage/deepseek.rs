@@ -609,7 +609,7 @@ fn on_event(
         cache_write: num(u.get("cacheWriteTokens")),
         // reasoningTokens are already part of outputTokens
         output: num(u.get("outputTokens")),
-        unclassified: 0.0,
+        ..Default::default()
     };
     let ts = ev
         .get("time")

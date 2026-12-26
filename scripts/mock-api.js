@@ -185,7 +185,7 @@
       { task: 'Everyday features and bug fixes', model: 'Sonnet' },
       { task: 'Big refactors, hard debugging, design', model: 'Opus' },
     ],
-    moods: true, planFees: {}, trayGauge: true,
+    moods: true, planFees: {}, trayGauge: true, trayText: true, serviceStatus: true,
     launchAtLogin: false, autoUpdate: false, pollLogsSec: 15, pollApiSec: 180,
     providers: {
       claude: provider({}),
@@ -200,7 +200,29 @@
       deepseek: provider({ visible: false, apiKey: '', apiKeyMask: 'sk-…f3a9', balanceAlert: true, balanceAlertBelow: 20, balanceAlertCurrency: '' }),
     },
   };
+  // sessions, kinds of token and weekly peaks for the agents that keep logs
+  const kind = (tokens, cost) => ({ tokens, cost });
+  const session = (id, title, project, model, w, cost, requests, ago, peakContext) => ({ id, title, project, model, w, cost, costPartial: false, requests, last: now - ago, peakContext });
+  const weeks = (...peaks) => peaks.map((peak, i) => ({ resetsAt: now + 4 * DAY - (peaks.length - 1 - i) * 7 * DAY, peak, plan: null }));
+  const extras = {
+    claude: {
+      weeks: weeks(64, 97, 71, 100, 58, 22),
+      sessions: [session('a', 'Rework the onboarding flow', 'customer-onboarding-service-v2', 'claude-opus-5-5', 14_800_000, 118.4, 402, 20 * 1000, 412_000), session('b', 'Fix flaky payment tests', 'payments-api', 'claude-sonnet-5-5', 6_100_000, 41.7, 188, 9 * HOUR, 164_000), session('c', null, 'dotfiles', 'claude-haiku-5-5', 900_000, 2.1, 36, 2 * DAY, 48_000)],
+      spend: { requests: 822, input: kind(410_000, 1.6), output: kind(1_900_000, 38), cacheRead: kind(224_000_000, 82), cacheWrite: kind(15_000_000, 120), long: kind(18_000_000, 131), longRequests: 510, rebuilt: kind(5_200_000, 41.6), rebuilds: 19, rebuiltIdle: kind(1_900_000, 15.2), rebuiltSwitch: kind(600_000, 4.8) },
+    },
+    codex: {
+      weeks: weeks(34, 30, 9, 29),
+      sessions: [session('d', 'Add retry to the webhook worker', 'payments-api', 'gpt-5.3-codex', 6_100_000, 13.2, 97, 5 * HOUR, 96_000)],
+      spend: { requests: 240, input: kind(4_100_000, 5.1), output: kind(1_100_000, 11), cacheRead: kind(46_000_000, 5.8), cacheWrite: kind(0, 0), long: kind(0, 0), longRequests: 0, rebuilt: kind(0, 0), rebuilds: 0, rebuiltIdle: kind(0, 0), rebuiltSwitch: kind(0, 0) },
+    },
+  };
+  for (const p of usage.providers) {
+    const x = extras[p.id];
+    if (x) Object.assign(p, { weeks: x.weeks, tokens: { ...p.tokens, sessions: x.sessions, spend: x.spend } });
+  }
   const qs = new URLSearchParams(location.search);
+  // ?outage=1 shows how a reported outage looks
+  if (qs.get('outage')) usage.providers[0].service = { text: 'Claude Code: partial outage', url: 'https://status.claude.com' };
   // the preview page pins each widget frame to one mode
   const pinnedMode = qs.get('mode');
   if (pinnedMode) settings.mode = pinnedMode;

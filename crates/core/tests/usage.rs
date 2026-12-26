@@ -301,8 +301,10 @@ fn aggregates_all_providers() {
         ("grok".into(), 1320),
     ];
     assert_eq!(r.new_tokens.into_iter().collect::<Vec<_>>(), expected);
-    // Claude usage + profile (plan), Gemini x2
-    assert_eq!(calls.lock().unwrap().len(), 4);
+    // Claude usage + profile (plan), Gemini x2, and the two status pages
+    let calls = calls.lock().unwrap();
+    let status = calls.iter().filter(|u| u.contains("://status."));
+    assert_eq!((calls.len(), status.count()), (6, 2));
 }
 
 #[test]
@@ -1050,4 +1052,52 @@ fn plan_capacity_scales_the_week_and_waits_for_a_new_plan() {
     assert!(get(&svc).is_some());
     svc.state_mut("claude").plan = Some("Max".into());
     assert!(get(&svc).is_none());
+}
+
+#[test]
+fn weekly_peaks_and_session_names_come_from_the_logs() {
+    let f = fixture();
+    let week = 7 * 24 * 60 * MIN;
+    let limits = |ts: i64, pct: f64, resets: i64| {
+        json!({ "timestamp": iso(ts), "type": "event_msg", "payload": { "type": "token_count", "info": null,
+            "rate_limits": { "limit_id": "codex", "secondary": { "used_percent": pct, "window_minutes": 10080, "resets_at": resets / 1000 } } } })
+    };
+    let last = f.now - 4 * 24 * 60 * MIN;
+    write(
+        &f.home,
+        ".codex/sessions/2026/01/01/rollout-old.jsonl",
+        &jsonl(&[
+            limits(last - week - 5 * MIN, 91.0, last - week),
+            limits(last - 60 * MIN, 40.0, last),
+            limits(last - 50 * MIN, 47.0, last + MIN),
+        ]),
+    );
+    write(&f.home, ".codex/session_index.jsonl", &jsonl(&[json!({ "id": "abc", "thread_name": "Fix login" })]));
+    let s = settings(json!({ "providers": { "claude": { "useApi": false } } }));
+    let mut svc = UsageService::new(None, env(&f.home), Box::new(NoHttp), f.now);
+    let snap = svc.refresh(&s, false, f.now).snapshot;
+    let codex = snap.providers.iter().find(|p| p.id == "codex").unwrap();
+    let peaks: Vec<f64> = codex.weeks.iter().map(|w| w.peak).collect();
+    assert_eq!(peaks, [91.0, 47.0, 12.0]);
+    assert_eq!(codex.tokens.sessions[0].title.as_deref(), Some("Fix login"));
+    assert_eq!(codex.tokens.sessions[0].id, "abc");
+}
+
+#[test]
+fn an_outage_shows_until_the_check_is_turned_off() {
+    let f = fixture();
+    let page = json!({ "components": [{ "name": "Claude Code", "status": "partial_outage" }] });
+    let routes: HashMap<String, Route> = HashMap::from([(
+        "https://status.claude.com/api/v2/summary.json".to_string(),
+        Box::new(move |_: &[(&str, String)], _: Option<&str>| (200u16, page.clone())) as Route,
+    )]);
+    let http = FakeHttp { routes, calls: Default::default() };
+    let mut svc = UsageService::new(None, env(&f.home), Box::new(http), f.now);
+    let mut issue = |on: bool| {
+        let s = settings(json!({ "serviceStatus": on, "providers": { "claude": { "useApi": false } } }));
+        let snap = svc.refresh(&s, false, f.now).snapshot;
+        snap.providers.into_iter().find(|p| p.id == "claude").unwrap().service
+    };
+    assert_eq!(issue(true).unwrap().text, "Claude Code: partial outage");
+    assert!(issue(false).is_none());
 }

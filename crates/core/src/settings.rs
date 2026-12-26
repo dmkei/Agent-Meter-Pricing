@@ -284,6 +284,10 @@ pub struct Settings {
     pub plan_fees: BTreeMap<String, f64>,
     /// Draw the highest usage as a gauge in the tray icon.
     pub tray_gauge: bool,
+    /// Write each agent's most used limit next to the menu bar icon.
+    pub tray_text: bool,
+    /// Ask the Claude and OpenAI status pages about outages.
+    pub service_status: bool,
     pub launch_at_login: bool,
     /// Check GitHub Releases for new versions in the background (and ask, or install
     /// right away with `update_silent`).
@@ -348,6 +352,8 @@ impl Default for Settings {
             moods: true,
             plan_fees: BTreeMap::new(),
             tray_gauge: true,
+            tray_text: true,
+            service_status: true,
             launch_at_login: false,
             // off: the update feed still points at the original project's releases
             auto_update: false,

@@ -136,6 +136,20 @@ pub struct Balance {
     pub spend: Vec<SpendEstimate>,
 }
 
+/// How far one weekly limit window was used.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WeekPeak {
+    pub resets_at: i64,
+    /// The highest percentage seen.
+    pub peak: f64,
+    pub plan: Option<String>,
+}
+
+/// Two reset times closer than this belong to the same week (services round them).
+const SAME_WEEK_MS: i64 = 12 * HOUR;
+const MAX_WEEKS: usize = 52;
+
 /// Per-provider state that survives restarts.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -161,6 +175,8 @@ pub struct ProviderState {
     pub project_at: Option<i64>,
     /// Recent `(ts, usedPercent)` observations per window id, for the burn rate.
     pub samples: BTreeMap<String, Vec<(i64, f64)>>,
+    /// The peak of every weekly window seen, oldest first.
+    pub weeks: Vec<WeekPeak>,
     /// The agent's executable in use, when we run it.
     #[serde(default)]
     pub exe_path: Option<String>,
@@ -181,6 +197,41 @@ pub struct ProviderState {
 }
 
 impl ProviderState {
+    /// Remember how far the current weekly window has been used. An unused one is skipped:
+    /// its reset time keeps moving until the first use.
+    pub fn record_week(&mut self) {
+        let Some(w) = self.limits.iter().flat_map(|l| &l.windows).find(|w| {
+            w.window_minutes == Some(7 * 24 * 60)
+                && !w.minor
+                && !w.stale
+                && w.source != "estimate"
+                && w.used_percent > 0.0
+        }) else {
+            return;
+        };
+        if let Some(resets_at) = w.resets_at {
+            self.add_week(WeekPeak {
+                resets_at,
+                peak: w.used_percent,
+                plan: self.plan.clone(),
+            });
+        }
+    }
+
+    pub fn add_week(&mut self, week: WeekPeak) {
+        let known = self
+            .weeks
+            .iter_mut()
+            .find(|k| (k.resets_at - week.resets_at).abs() < SAME_WEEK_MS);
+        match known {
+            Some(k) => k.peak = k.peak.max(week.peak),
+            None => self.weeks.push(week),
+        }
+        self.weeks.sort_by_key(|k| k.resets_at);
+        let extra = self.weeks.len().saturating_sub(MAX_WEEKS);
+        self.weeks.drain(..extra);
+    }
+
     /// Remember an observation of a window's usage (kept 8 h, chronological).
     pub fn record_sample(&mut self, window_id: &str, ts: i64, pct: f64) {
         let v = self.samples.entry(window_id.to_string()).or_default();

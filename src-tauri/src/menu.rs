@@ -208,6 +208,7 @@ pub fn refresh_tray(app: &AppHandle) {
     let usage = lock(&st.last_usage).clone();
     let mut max: Option<f64> = None;
     let mut lines = vec!["AgentMeter".to_string()];
+    let mut title = vec![];
     if let Some(u) = usage.as_ref() {
         for p in u
             .providers
@@ -229,10 +230,21 @@ pub fn refresh_tray(app: &AppHandle) {
                 })
                 .collect();
             lines.push(format!("{} {}", p.name, ws.join(" · ")));
+            let main = p.windows.iter().filter(|w| !w.minor && !w.stale);
+            let top = main.map(|w| w.used_percent).fold(None, |a: Option<f64>, v| {
+                Some(a.map_or(v, |a| a.max(v)))
+            });
+            if let Some(v) = top.filter(|_| s.provider(&p.id).visible) {
+                let v = if s.value_mode == "remaining" { 100.0 - v } else { v };
+                title.push(format!("{} {}%", p.name, v.round()));
+            }
         }
     }
     let text: String = lines.join("\n").chars().take(127).collect();
     let _ = tray.set_tooltip(Some(text));
+    // an empty title takes the text away again; no title at all would leave the old one
+    let title = if s.tray_text { title.join("  ") } else { String::new() };
+    let _ = tray.set_title(Some(title));
     let warn = s.alert_thresholds.first().copied().unwrap_or(80.0);
     let crit = s.alert_thresholds.get(1).copied().unwrap_or(95.0);
     let icon = if s.tray_gauge {

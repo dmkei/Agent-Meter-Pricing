@@ -24,7 +24,7 @@ const ROOT = path.join(__dirname, '..');
 const OUT = path.resolve(process.argv[2] || path.join(ROOT, 'docs', 'screenshots'));
 const MOCK = fs.readFileSync(path.join(__dirname, 'mock-api.js'), 'utf8');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
-const PAGES = ['overview', 'analytics', 'display', 'appearance', 'agents', 'alerts', 'general'];
+const PAGES = ['overview', 'spend', 'analytics', 'display', 'appearance', 'agents', 'alerts', 'general'];
 
 // --------------------------------------------------------------- stage pages
 // Composed on the same origin as the UI so the widget frames can report their size.

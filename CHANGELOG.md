@@ -28,3 +28,8 @@
 - Added a Plan capacity card to Overview: estimated tokens per week and month your plan includes, how much of that you used this month, and what it would cost at API prices
 - Fixed Codex usage going missing for sessions started in an earlier month and still in use; the missed days are read again once
 - Corrected prices for Claude Opus 5.6 (was priced as Opus 5) and added GPT-6.3 Astra; recorded costs are updated
+- Fixed Claude costs coming out too low: context saved for an hour costs more than the 5-minute price used before. Recent costs are updated
+- Added a Where tokens go page: the last 7 days by kind of token, the most expensive sessions, and what would make your limits last longer
+- Added weekly limit history to Analytics, and whether your plan fits
+- The menu bar shows each agent's most used limit next to the icon (can be turned off in Alerts)
+- Agents are marked when the Claude or OpenAI status page reports an outage (can be turned off in Alerts)

@@ -357,7 +357,7 @@ impl Provider for Claude {
                 let ledger = &mut *ctx.ledger;
                 let _ = ctx
                     .cursors
-                    .read_jsonl(&f, &[b"\"usage\""], now, &mut |rec, _| {
+                    .read_jsonl(&f, &[b"\"usage\"", b"\"custom-title\"", b"\"ai-title\""], now, &mut |rec, _| {
                         on_record(ledger, rec, now)
                     });
             }
@@ -456,6 +456,13 @@ impl Provider for Claude {
 }
 
 fn on_record(ledger: &mut super::ledger::Ledger, rec: &Value, now: i64) {
+    let session = str_of(rec.get("sessionId"));
+    for (field, own) in [("customTitle", true), ("aiTitle", false)] {
+        if let (Some(id), Some(title)) = (session, str_of(rec.get(field))) {
+            ledger.set_title("claude", id, title, own);
+            return;
+        }
+    }
     let Some(msg) = rec.get("message").filter(|m| m.is_object()) else {
         return;
     };
@@ -480,8 +487,9 @@ fn on_record(ledger: &mut super::ledger::Ledger, rec: &Value, now: i64) {
         input: num(u.get("input_tokens")),
         output: num(u.get("output_tokens")),
         cache_write: num(u.get("cache_creation_input_tokens")),
+        cache_write_1h: num(u.pointer("/cache_creation/ephemeral_1h_input_tokens")),
         cache_read: num(u.get("cache_read_input_tokens")),
-        unclassified: 0.0,
+        ..Default::default()
     };
     let project = str_of(rec.get("cwd")).and_then(project_name);
     ledger.record(
@@ -493,6 +501,9 @@ fn on_record(ledger: &mut super::ledger::Ledger, rec: &Value, now: i64) {
         project.as_deref(),
         now,
     );
+    if let Some(id) = session {
+        ledger.tag_session("claude", &key, id);
+    }
 }
 
 /// "fable" -> "Fable", "opus_4" -> "Opus 4".

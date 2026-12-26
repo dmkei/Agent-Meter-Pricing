@@ -56,6 +56,7 @@
   /** Plain-text tooltip for a provider (used in the docked widget). */
   function tooltip(p, settings, now) {
     const lines = [`${p.name}${p.plan ? ` · ${p.plan}` : ''}`];
+    if (p.service) lines.push(`⚠ ${p.service.text}`);
     for (const w of p.windows || []) {
       const used = Math.round(w.usedPercent);
       let line = tr('w.tipLine', { label: w.label, used, left: 100 - used });
@@ -326,6 +327,7 @@
   }
 
   function connectionStatus(p, now) {
+    if (p.service) return `<span class="fc" title="${esc(p.service.text)}">⚠</span>`;
     if (!p.apiError) return '';
     if (/login expired|login not found|log in again/i.test(p.apiError)) {
       const label = esc(tr('w.reconnect'));

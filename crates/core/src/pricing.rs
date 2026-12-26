@@ -129,17 +129,29 @@ pub fn price(provider: &str, model: &str) -> Option<Price> {
 
 /// Estimated USD cost of one usage event, or `None` when the model is unknown.
 pub fn cost(provider: &str, model: Option<&str>, t: &Tokens) -> Option<f64> {
+    Some(parts(provider, model, t)?.iter().sum())
+}
+
+/// The cost of one usage event as [input, output, cache write, cache read].
+pub fn parts(provider: &str, model: Option<&str>, t: &Tokens) -> Option<[f64; 4]> {
     if t.unclassified > 0.0 {
         return None;
     }
     let pr = price(provider, model?)?;
-    Some(
-        (t.input * pr.input
-            + t.output * pr.output
-            + t.cache_write * pr.cache_write
-            + t.cache_read * pr.cache_read)
-            / 1_000_000.0,
-    )
+    // Anthropic bills a cache write kept for an hour at twice the input price.
+    let hour = t.cache_write_1h.min(t.cache_write);
+    let hour_extra = if provider == "claude" {
+        hour * (pr.input * 2.0 - pr.cache_write)
+    } else {
+        0.0
+    };
+    let million = 1_000_000.0;
+    Some([
+        t.input * pr.input / million,
+        t.output * pr.output / million,
+        (t.cache_write * pr.cache_write + hour_extra) / million,
+        t.cache_read * pr.cache_read / million,
+    ])
 }
 
 /// One row of the price-per-token reference shown in the dashboard.
@@ -256,11 +268,24 @@ mod tests {
             output: 100_000.0,
             cache_read: 2_000_000.0,
             cache_write: 0.0,
-            unclassified: 0.0,
+            ..Default::default()
         };
         // 4 + 2 + 0.4
         let c = cost("claude", Some("claude-opus-5-5"), &t).unwrap();
         assert!((c - 6.4).abs() < 1e-9, "{c}");
         assert!(cost("claude", None, &t).is_none());
+    }
+
+    #[test]
+    fn hour_long_cache_writes_cost_twice_the_input() {
+        let t = |hour: f64| Tokens {
+            cache_write: 1_000_000.0,
+            cache_write_1h: hour,
+            ..Default::default()
+        };
+        let usd = |hour| cost("claude", Some("claude-opus-5-6"), &t(hour)).unwrap();
+        assert!((usd(0.0) - 5.0).abs() < 1e-9);
+        assert!((usd(1_000_000.0) - 8.0).abs() < 1e-9);
+        assert!((usd(500_000.0) - 6.5).abs() < 1e-9);
     }
 }

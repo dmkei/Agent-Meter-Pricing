@@ -294,7 +294,7 @@ pub fn on_record(
             cache_read: cached,
             output,
             cache_write: 0.0,
-            unclassified: 0.0,
+            ..Default::default()
         },
         model,
         project.as_deref(),
@@ -326,7 +326,7 @@ fn on_session_message(ledger: &mut Ledger, session: &str, m: &Value, now: i64) {
             cache_read: cached,
             output: num(t.get("output")) + num(t.get("thoughts")),
             cache_write: 0.0,
-            unclassified: 0.0,
+            ..Default::default()
         },
         str_of(m.get("model")),
         None,
@@ -358,7 +358,7 @@ mod tests {
             output: 50.0,
             cache_read: 0.0,
             cache_write: 0.0,
-            unclassified: 0.0,
+            ..Default::default()
         };
         let at = now - 60 * MIN;
         ledger.record("qwen", "s0:a1", at, t, Some("qwen3-coder-plus"), None, now);
@@ -386,7 +386,7 @@ mod tests {
             output,
             cache_read: 0.0,
             cache_write: 0.0,
-            unclassified: 0.0,
+            ..Default::default()
         };
         let total = |l: &Ledger| l.sum("qwen", 0, i64::MAX);
         let bare = |timestamp: Option<&str>| {

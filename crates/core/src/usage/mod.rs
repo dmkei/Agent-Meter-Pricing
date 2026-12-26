@@ -10,6 +10,8 @@ pub mod grok;
 pub mod ledger;
 pub mod minimax;
 pub mod qwen;
+pub mod spend;
+pub mod status;
 pub mod zai;
 
 use crate::settings::Settings;
@@ -50,6 +52,12 @@ pub struct ProviderSnapshot {
     /// Estimated size of the plan's weekly limit, once enough of it has been used.
     #[serde(default)]
     pub capacity: Option<Capacity>,
+    /// An outage the service itself reports.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub service: Option<status::ServiceIssue>,
+    /// How far each weekly limit was used, oldest first.
+    #[serde(default)]
+    pub weeks: Vec<common::WeekPeak>,
     pub history: Vec<HistoryDay>,
     pub detected: bool,
     /// Prepaid account balance (DeepSeek), with the low-balance flag and spend estimate.
@@ -81,7 +89,8 @@ const CACHE_VERSION: u32 = 2;
 
 /// Raise to have every install read its older logs again, after a fix to how they are read
 /// or priced. 1: Codex sessions started in an earlier month; Opus 5.6 and GPT-6.3 prices.
-const HISTORY_REV: u32 = 1;
+/// 2: Claude's hour-long cache writes, session names and weekly limit peaks.
+const HISTORY_REV: u32 = 2;
 
 /// How far back the one-time backfill reads logs (in practice: everything on disk).
 const BACKFILL_DAYS: i64 = 36_500;
@@ -142,6 +151,9 @@ pub struct UsageService {
     api_last: HashMap<String, i64>,
     cmd_due: HashMap<String, i64>,
     backoff: HashMap<String, i64>,
+    /// The last answer of each status page, and when they were asked.
+    service: HashMap<String, Option<status::ServiceIssue>>,
+    service_at: i64,
     cache_path: Option<PathBuf>,
     lookback_days: i64,
     env: Env,
@@ -171,6 +183,8 @@ impl UsageService {
             api_last: HashMap::new(),
             cmd_due: HashMap::new(),
             backoff: HashMap::new(),
+            service: HashMap::new(),
+            service_at: 0,
             cache_path,
             lookback_days,
             env,
@@ -202,12 +216,13 @@ impl UsageService {
                 !Path::new(path).file_name().is_some_and(|name| name.to_string_lossy().starts_with("rollout-"))
             });
         }
-        self.cursors.load(cursors);
         if data.history_rev < HISTORY_REV {
+            cursors.clear(); // the recent logs too; events already recorded are not doubled
             for p in &self.providers {
                 self.ledger.reset_backfill(p.id());
             }
         }
+        self.cursors.load(cursors);
         self.ledger.reprice();
         for (id, st) in data.provider_state {
             self.states.insert(id, st);
@@ -271,6 +286,8 @@ impl UsageService {
             };
             p.scan(&mut ctx, now);
             self.ledger.merge_backfill(id, &scratch, &last_day);
+            let known = self.states.entry(id.to_string()).or_default();
+            state.weeks.into_iter().for_each(|w| known.add_week(w));
             merged = true;
         }
         merged
@@ -351,7 +368,21 @@ impl UsageService {
                 }
             }
         }
+        if !settings.service_status {
+            self.service.clear();
+            self.service_at = 0;
+        } else if now - self.service_at >= status::EVERY_MS {
+            self.service_at = now;
+            for p in &self.providers {
+                let id = p.id();
+                if settings.provider(id).enabled {
+                    let issue = status::check(self.http.as_ref(), id);
+                    self.service.insert(id.to_string(), issue);
+                }
+            }
+        }
         for (id, st) in self.states.iter_mut() {
+            st.record_week();
             if let Some(c) = measure_capacity(&self.ledger, id, st) {
                 st.capacity = Some(c);
             }
@@ -434,6 +465,8 @@ impl UsageService {
                     tokens,
                     // another plan has other limits: wait for a new measurement
                     capacity: st.capacity.clone().filter(|c| c.plan == st.plan),
+                    service: self.service.get(id).cloned().flatten().filter(|_| cfg.enabled),
+                    weeks: st.weeks.clone(),
                     history: self.ledger.history_all(id, now),
                     detected,
                     // only readings taken with the key set now (a new key shows nothing until

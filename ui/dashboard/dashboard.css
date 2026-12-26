@@ -1624,3 +1624,23 @@ table.tbl {
 .capacity progress { display: block; width: 100%; height: 5px; margin-top: 4px; }
 .capacity small { display: block; opacity: 0.65; }
 .card.capacity .s { margin-top: 10px; white-space: normal; overflow: visible; }
+
+.card.spend, .card.weeks { padding: 16px; margin-bottom: 12px; }
+.spend .ch, .weeks .ch { display: flex; align-items: center; gap: 8px; }
+.spend .ch span, .weeks .ch span { color: var(--text-2); font-size: 12.5px; }
+.spend .ch-total { margin-left: auto; }
+.split { display: flex; gap: 2px; height: 10px; margin: 14px 0 12px; border-radius: 5px; overflow: hidden; }
+.split i { display: block; }
+.kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+.kinds > div { display: grid; gap: 2px; font-size: 12.5px; }
+.kinds span i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 2px; }
+.kinds small, .sessions small, .wk small { color: var(--text-2); }
+.tips { margin: 14px 0 0; padding: 12px 0 0 18px; border-top: 1px solid var(--line); line-height: 1.5; }
+.tips li + li { margin-top: 6px; }
+.sessions small { display: block; overflow: hidden; text-overflow: ellipsis; }
+.wks { display: flex; gap: 10px; margin-top: 14px; }
+.wk { flex: 1; max-width: 64px; display: grid; gap: 4px; justify-items: center; font-size: 11.5px; }
+.wk span { display: flex; align-items: flex-end; width: 100%; height: 72px; border-radius: 4px; background: var(--bg-hover); overflow: hidden; }
+.wk i { display: block; width: 100%; background: var(--text-3); }
+.wk.now i { background: var(--accent); }
+.wk.warn i, .wk.crit i { background: #e0675c; }
